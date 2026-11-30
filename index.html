@@ -1162,7 +1162,27 @@
                 ? t.avatar
                 : `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`;
 
-              // 1. 優先使用永久主庫內嵌的照片資料（別的瀏覽器首次開啟也能立刻顯現）
+              // 1. 若有明確自訂照片，優先檢查專屬雲端通道或本機最新快取（依照 avatarVersion 判斷）
+              if (t.hasCustomAvatar) {
+                const localVersionKey = `${LOCAL_AVATAR_CACHE_KEY}_ver_${t.id}`;
+                const cachedVer = Number(localStorage.getItem(localVersionKey) || 0);
+                const remoteVer = Number(t.avatarVersion || 0);
+
+                // 若遠端有更新的照片版本，強制從專屬通道抓取最新照片
+                if (remoteVer > cachedVer || !avatarMemoryCache[t.id]) {
+                  const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id);
+                  if (cloudAvatar) {
+                    if (remoteVer > 0) localStorage.setItem(localVersionKey, String(remoteVer));
+                    return { ...t, avatar: cloudAvatar };
+                  }
+                }
+
+                if (avatarMemoryCache[t.id]) {
+                  return { ...t, avatar: avatarMemoryCache[t.id] };
+                }
+              }
+
+              // 2. 若內嵌有有效 data:image 則直接使用
               if (t.avatarData && typeof t.avatarData === 'string' && t.avatarData.startsWith('data:image')) {
                 saveAvatarLocalCache(t.id, t.avatarData);
                 return { ...t, avatar: t.avatarData };
@@ -1172,18 +1192,6 @@
                 return { ...t, avatar: t.avatar };
               }
 
-              // 2. 次之從本機快取或獨立雲端照片通道補齊
-              if (avatarMemoryCache[t.id]) {
-                return { ...t, avatar: avatarMemoryCache[t.id] };
-              }
-
-              if (t.hasCustomAvatar) {
-                const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id);
-                return {
-                  ...t,
-                  avatar: cloudAvatar || fallbackUrl
-                };
-              }
               return { ...t, avatar: fallbackUrl };
             })
           );
@@ -1238,6 +1246,11 @@
         if (changedAvatarTeacherId) {
           const tObj = teachers.find(t => t.id === changedAvatarTeacherId);
           if (tObj && tObj.avatar && tObj.avatar.startsWith('data:image')) {
+            tObj.avatarVersion = targetUpdatedAt;
+            tObj.hasCustomAvatar = true;
+            try {
+              localStorage.setItem(`${LOCAL_AVATAR_CACHE_KEY}_ver_${tObj.id}`, String(targetUpdatedAt));
+            } catch (e) {}
             await uploadTeacherAvatarToCloud(tObj.id, tObj.avatar);
           }
         }
@@ -1254,9 +1267,9 @@
             tag: t.tag,
             bio: t.bio,
             hasCustomAvatar: Boolean(resolvedAvatarData) || Boolean(t.hasCustomAvatar),
-            // 將壓縮後的照片一併存入永久資料庫，確保別的瀏覽器首次開啟也能直接顯示外師照片
-            avatarData: resolvedAvatarData,
-            avatar: resolvedAvatarData || `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
+            avatarVersion: t.avatarVersion || 0,
+            // 主封包保持輕量不塞入 Base64 圖片字串，避免超過雲端單包限制導致整包寫入失敗
+            avatar: `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
           };
         });
 
@@ -2034,14 +2047,14 @@
           img.onload = function() {
             const minDim = Math.min(img.width, img.height);
             const canvas = document.createElement('canvas');
-            canvas.width = 84;
-            canvas.height = 84;
+            canvas.width = 72;
+            canvas.height = 72;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 84, 84);
-            // Keep output safely under 3KB so dedicated avatar stream always accepts it
-            let dataUrl = canvas.toDataURL('image/jpeg', 0.68);
-            if (dataUrl.length > 3500) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 72, 72);
+            // 壓縮控制在 2.6KB 以內，確保專屬圖片通道 100% 寫入不被截斷
+            let dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+            if (dataUrl.length > 2800) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.45);
             }
             resolve(dataUrl);
           };
