@@ -822,6 +822,35 @@
     const LOCAL_VAULT_KEY = 'elitetalk_persistent_vault_v1';
     const SB_CONFIG_KEY = 'elitetalk_supabase_cfg_v1';
 
+    // 計算「開啟日期前兩週（14天前）」的基準日期字串，僅載入此日期及之後的排班與報名資料以大幅加速開啟
+    function getTwoWeeksAgoIsoStr() {
+      const cutoff = new Date(systemToday);
+      cutoff.setDate(cutoff.getDate() - 14);
+      return formatDateIso(cutoff);
+    }
+
+    function filterActiveWindowRecords(availObj = {}, bookObj = {}) {
+      const cutoffDate = getTwoWeeksAgoIsoStr();
+      const filteredAvail = {};
+      const filteredBook = {};
+
+      Object.keys(availObj || {}).forEach(k => {
+        const { dateStr } = parseSlotKey(k);
+        if (dateStr && dateStr >= cutoffDate) {
+          filteredAvail[k] = availObj[k];
+        }
+      });
+
+      Object.keys(bookObj || {}).forEach(k => {
+        const { dateStr } = parseSlotKey(k);
+        if (dateStr && dateStr >= cutoffDate) {
+          filteredBook[k] = bookObj[k];
+        }
+      });
+
+      return { filteredAvail, filteredBook };
+    }
+
     let avatarMemoryCache = {};
     try {
       avatarMemoryCache = JSON.parse(localStorage.getItem(LOCAL_AVATAR_CACHE_KEY) || '{}') || {};
@@ -889,6 +918,16 @@
       if (!teacherId || !dataUrl || !dataUrl.startsWith('data:image')) return true;
       saveAvatarLocalCache(teacherId, dataUrl);
 
+      if (supabaseClient) {
+        try {
+          await supabaseClient.from('lesson_hub_state').upsert({
+            id: `avatar_${teacherId}`,
+            payload: { avatar: dataUrl },
+            updated_at: Date.now()
+          });
+        } catch (e) {}
+      }
+
       if (fbDb && fbUser) {
         try {
           const avRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'lesson_matching_avatars', teacherId);
@@ -910,6 +949,19 @@
 
     async function fetchTeacherAvatarFromCloud(teacherId) {
       if (!teacherId) return null;
+
+      if (supabaseClient) {
+        try {
+          const { data } = await supabaseClient.from('lesson_hub_state').select('payload').eq('id', `avatar_${teacherId}`).single();
+          if (data && data.payload) {
+            const p = typeof data.payload === 'string' ? JSON.parse(data.payload) : data.payload;
+            if (p && p.avatar && p.avatar.startsWith('data:image')) {
+              saveAvatarLocalCache(teacherId, p.avatar);
+              return p.avatar;
+            }
+          }
+        } catch (e) {}
+      }
 
       if (fbDb && fbUser) {
         try {
@@ -1110,23 +1162,41 @@
                 ? t.avatar
                 : `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`;
 
-              if (t.hasCustomAvatar || avatarMemoryCache[t.id]) {
+              // 1. 優先使用永久主庫內嵌的照片資料（別的瀏覽器首次開啟也能立刻顯現）
+              if (t.avatarData && typeof t.avatarData === 'string' && t.avatarData.startsWith('data:image')) {
+                saveAvatarLocalCache(t.id, t.avatarData);
+                return { ...t, avatar: t.avatarData };
+              }
+              if (t.avatar && typeof t.avatar === 'string' && t.avatar.startsWith('data:image')) {
+                saveAvatarLocalCache(t.id, t.avatar);
+                return { ...t, avatar: t.avatar };
+              }
+
+              // 2. 次之從本機快取或獨立雲端照片通道補齊
+              if (avatarMemoryCache[t.id]) {
+                return { ...t, avatar: avatarMemoryCache[t.id] };
+              }
+
+              if (t.hasCustomAvatar) {
                 const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id);
                 return {
                   ...t,
-                  avatar: cloudAvatar || avatarMemoryCache[t.id] || fallbackUrl
+                  avatar: cloudAvatar || fallbackUrl
                 };
               }
-              return {
-                ...t,
-                avatar: (t.avatar && t.avatar.startsWith('data:image')) ? t.avatar : fallbackUrl
-              };
+              return { ...t, avatar: fallbackUrl };
             })
           );
 
+          // 僅套用「開啟日期前兩週（-14天）及之後」的排班與報名資料，大幅加速載入與切換
+          const { filteredAvail, filteredBook } = filterActiveWindowRecords(
+            latestState.availability || {},
+            latestState.bookings || {}
+          );
+
           teachers = hydratedTeachers;
-          availability = latestState.availability || {};
-          bookings = latestState.bookings || {};
+          availability = filteredAvail;
+          bookings = filteredBook;
           if (Array.isArray(latestState.authorizedAccounts) && latestState.authorizedAccounts.length > 0) {
             authorizedAccounts = latestState.authorizedAccounts;
           }
@@ -1137,9 +1207,9 @@
           if (!silentBackground) {
             alignToActiveScheduleDate();
           }
-          updateDbStatusBadge(`已同步永久資料庫 (${formatTimeShort(dbUpdatedAt)})`, true);
+          updateDbStatusBadge(`已同步近兩週及未來課表 (${formatTimeShort(dbUpdatedAt)})`, true);
           renderAllViews();
-          if (showFeedback) showToast('已成功從永久資料庫讀取最新資料！', 'success');
+          if (showFeedback) showToast('已讀取開啟日前兩週及未來最新資料！', 'success');
 
           if (needsAutoHealToCloud) {
             isSyncBusy = false;
@@ -1177,24 +1247,27 @@
           if (isCustomDataUrl) {
             saveAvatarLocalCache(t.id, t.avatar);
           }
+          const resolvedAvatarData = isCustomDataUrl ? t.avatar : (avatarMemoryCache[t.id] || null);
           return {
             id: t.id,
             name: t.name,
             tag: t.tag,
             bio: t.bio,
-            hasCustomAvatar: isCustomDataUrl || Boolean(t.hasCustomAvatar) || Boolean(avatarMemoryCache[t.id]),
-            avatar: isCustomDataUrl
-              ? `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
-              : t.avatar
+            hasCustomAvatar: Boolean(resolvedAvatarData) || Boolean(t.hasCustomAvatar),
+            // 將壓縮後的照片一併存入永久資料庫，確保別的瀏覽器首次開啟也能直接顯示外師照片
+            avatarData: resolvedAvatarData,
+            avatar: resolvedAvatarData || `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
           };
         });
 
+        // 僅傳輸開啟日期前兩週及之後的資料至雲端即時通道，保持封包輕量秒開
+        const { filteredAvail, filteredBook } = filterActiveWindowRecords(availability, bookings);
         const compactAuditLogs = auditLogs.slice(0, 60);
 
         const statePayload = {
           teachers: lightweightTeachers,
-          availability,
-          bookings,
+          availability: filteredAvail,
+          bookings: filteredBook,
           authorizedAccounts,
           auditLogs: compactAuditLogs,
           updatedAt: targetUpdatedAt
