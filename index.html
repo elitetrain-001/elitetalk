@@ -816,10 +816,10 @@
     // Permanent Cloud Endpoints (JSONStorage Persistent DB + Ntfy Live Broadcast + Local Persistent Vault)
     const PERSISTENT_JSON_DB_URL = 'https://api.jsonstorage.net/v1/json/a8e9f2c1-7b4d-4e9a-9c3f-28371657elite';
     const PERSISTENT_DB_API_KEY = '28371657-elite-talk-persistent';
-    const DB_CORE_TOPIC_URL = 'https://ntfy.sh/elitetalk_core_db_28371657';
-    const DB_AVATAR_TOPIC_PREFIX = 'https://ntfy.sh/elitetalk_avatar_28371657_';
-    const LOCAL_AVATAR_CACHE_KEY = 'elitetalk_avatar_cache_v1';
-    const LOCAL_VAULT_KEY = 'elitetalk_persistent_vault_v1';
+    const DB_CORE_TOPIC_URL = 'https://ntfy.sh/elitetalk_core_db_v9_28371657';
+    const DB_AVATAR_TOPIC_PREFIX = 'https://ntfy.sh/elitetalk_avatar_v9_28371657_';
+    const LOCAL_AVATAR_CACHE_KEY = 'elitetalk_avatar_cache_v2';
+    const LOCAL_VAULT_KEY = 'elitetalk_persistent_vault_v2';
     const SB_CONFIG_KEY = 'elitetalk_supabase_cfg_v1';
 
     // 計算「開啟日期前兩週（14天前）」的基準日期字串，僅載入此日期及之後的排班與報名資料以大幅加速開啟
@@ -1143,11 +1143,26 @@
         const localVaultState = readLocalVault();
         let needsAutoHealToCloud = false;
 
-        // If cloud returned nothing (or older than local vault), recover from local vault & auto-heal cloud!
+        // 若本機保險箱有更新時間戳、或包含雲端尚未同步到的新增外師，則優先採用/合併並回補上雲端
         if (localVaultState && isStateNonDefault(localVaultState)) {
           if (!latestState || !isStateNonDefault(latestState) || (localVaultState.updatedAt || 0) > (latestState.updatedAt || 0)) {
             latestState = localVaultState;
             needsAutoHealToCloud = true;
+          } else if (Array.isArray(latestState.teachers)) {
+            // 聯集合併：確保本機剛新增的外師或更新的照片不會被雲端舊包洗掉
+            const mergedMap = new Map();
+            latestState.teachers.forEach(t => mergedMap.set(t.id, { ...t }));
+            localVaultState.teachers.forEach(lt => {
+              const existing = mergedMap.get(lt.id);
+              if (!existing) {
+                mergedMap.set(lt.id, { ...lt });
+                needsAutoHealToCloud = true;
+              } else if ((lt.avatarVersion || 0) > (existing.avatarVersion || 0)) {
+                mergedMap.set(lt.id, { ...existing, ...lt });
+                needsAutoHealToCloud = true;
+              }
+            });
+            latestState.teachers = Array.from(mergedMap.values());
           }
         }
 
@@ -1162,34 +1177,32 @@
                 ? t.avatar
                 : `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`;
 
-              // 1. 若有明確自訂照片，優先檢查專屬雲端通道或本機最新快取（依照 avatarVersion 判斷）
-              if (t.hasCustomAvatar) {
-                const localVersionKey = `${LOCAL_AVATAR_CACHE_KEY}_ver_${t.id}`;
-                const cachedVer = Number(localStorage.getItem(localVersionKey) || 0);
-                const remoteVer = Number(t.avatarVersion || 0);
+              const localVersionKey = `${LOCAL_AVATAR_CACHE_KEY}_ver_${t.id}`;
+              const cachedVer = Number(localStorage.getItem(localVersionKey) || 0);
+              const remoteVer = Number(t.avatarVersion || 0);
 
-                // 若遠端有更新的照片版本，強制從專屬通道抓取最新照片
+              // 1. 若有自訂照片標記，優先比對版本並讀取本機快取或雲端專屬通道
+              if (t.hasCustomAvatar || avatarMemoryCache[t.id]) {
                 if (remoteVer > cachedVer || !avatarMemoryCache[t.id]) {
                   const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id);
                   if (cloudAvatar) {
                     if (remoteVer > 0) localStorage.setItem(localVersionKey, String(remoteVer));
-                    return { ...t, avatar: cloudAvatar };
+                    return { ...t, avatar: cloudAvatar, hasCustomAvatar: true };
                   }
                 }
-
                 if (avatarMemoryCache[t.id]) {
-                  return { ...t, avatar: avatarMemoryCache[t.id] };
+                  return { ...t, avatar: avatarMemoryCache[t.id], hasCustomAvatar: true };
                 }
               }
 
-              // 2. 若內嵌有有效 data:image 則直接使用
+              // 2. 若內嵌有有效 data:image 則直接使用並寫入快取
               if (t.avatarData && typeof t.avatarData === 'string' && t.avatarData.startsWith('data:image')) {
                 saveAvatarLocalCache(t.id, t.avatarData);
-                return { ...t, avatar: t.avatarData };
+                return { ...t, avatar: t.avatarData, hasCustomAvatar: true };
               }
               if (t.avatar && typeof t.avatar === 'string' && t.avatar.startsWith('data:image')) {
                 saveAvatarLocalCache(t.id, t.avatar);
-                return { ...t, avatar: t.avatar };
+                return { ...t, avatar: t.avatar, hasCustomAvatar: true };
               }
 
               return { ...t, avatar: fallbackUrl };
@@ -1248,6 +1261,7 @@
           if (tObj && tObj.avatar && tObj.avatar.startsWith('data:image')) {
             tObj.avatarVersion = targetUpdatedAt;
             tObj.hasCustomAvatar = true;
+            saveAvatarLocalCache(tObj.id, tObj.avatar);
             try {
               localStorage.setItem(`${LOCAL_AVATAR_CACHE_KEY}_ver_${tObj.id}`, String(targetUpdatedAt));
             } catch (e) {}
@@ -1255,29 +1269,42 @@
           }
         }
 
-        const lightweightTeachers = teachers.map(t => {
-          const isCustomDataUrl = typeof t.avatar === 'string' && t.avatar.startsWith('data:image');
-          if (isCustomDataUrl) {
-            saveAvatarLocalCache(t.id, t.avatar);
-          }
-          const resolvedAvatarData = isCustomDataUrl ? t.avatar : (avatarMemoryCache[t.id] || null);
+        // 本機保險箱完整保留外師的真實照片，絕不覆寫為預設圖
+        const localFullTeachers = teachers.map(t => {
+          const isCustom = typeof t.avatar === 'string' && t.avatar.startsWith('data:image');
+          if (isCustom) saveAvatarLocalCache(t.id, t.avatar);
+          const realAvatar = isCustom ? t.avatar : (avatarMemoryCache[t.id] || t.avatar);
           return {
-            id: t.id,
-            name: t.name,
-            tag: t.tag,
-            bio: t.bio,
-            hasCustomAvatar: Boolean(resolvedAvatarData) || Boolean(t.hasCustomAvatar),
-            avatarVersion: t.avatarVersion || 0,
-            // 主封包保持輕量不塞入 Base64 圖片字串，避免超過雲端單包限制導致整包寫入失敗
-            avatar: `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
+            ...t,
+            avatar: realAvatar,
+            hasCustomAvatar: Boolean(isCustom || avatarMemoryCache[t.id] || t.hasCustomAvatar)
           };
         });
 
+        const lightweightTeachers = localFullTeachers.map(t => ({
+          id: t.id,
+          name: t.name,
+          tag: t.tag,
+          bio: t.bio,
+          hasCustomAvatar: Boolean(t.hasCustomAvatar),
+          avatarVersion: t.avatarVersion || 0,
+          avatar: `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
+        }));
+
         // 僅傳輸開啟日期前兩週及之後的資料至雲端即時通道，保持封包輕量秒開
         const { filteredAvail, filteredBook } = filterActiveWindowRecords(availability, bookings);
-        const compactAuditLogs = auditLogs.slice(0, 60);
+        const compactAuditLogs = auditLogs.slice(0, 20);
 
-        const statePayload = {
+        const localVaultPayload = {
+          teachers: localFullTeachers,
+          availability: filteredAvail,
+          bookings: filteredBook,
+          authorizedAccounts,
+          auditLogs: auditLogs.slice(0, 100),
+          updatedAt: targetUpdatedAt
+        };
+
+        const cloudStreamPayload = {
           teachers: lightweightTeachers,
           availability: filteredAvail,
           bookings: filteredBook,
@@ -1286,17 +1313,17 @@
           updatedAt: targetUpdatedAt
         };
 
-        // Always persist in Local Vault immediately so data NEVER vanishes overnight
-        saveLocalVault(statePayload);
+        // Always persist full data (including photos) in Local Vault immediately
+        saveLocalVault(localVaultPayload);
 
         let savedOk = false;
 
-        // 1. Supabase Permanent PostgreSQL
+        // 1. Supabase Permanent PostgreSQL (Stores full teachers with photos!)
         if (supabaseClient) {
           try {
             const { error } = await supabaseClient.from('lesson_hub_state').upsert({
               id: 'central_state',
-              payload: statePayload,
+              payload: localVaultPayload,
               updated_at: targetUpdatedAt
             });
             if (!error) savedOk = true;
@@ -1307,12 +1334,12 @@
         if (fbDb && fbUser) {
           try {
             const ref = doc(fbDb, 'artifacts', appId, 'public', 'data', 'lesson_matching_hub', 'central_state');
-            await setDoc(ref, { payloadJson: JSON.stringify(statePayload), updatedAt: targetUpdatedAt });
+            await setDoc(ref, { payloadJson: JSON.stringify(localVaultPayload), updatedAt: targetUpdatedAt });
             savedOk = true;
           } catch (e) {}
         }
 
-        // 3. Permanent JSONStorage Cloud DB (Auto-create via POST if 404, or PUT update)
+        // 3. Permanent JSONStorage Cloud DB
         try {
           let resPerm = await fetch(PERSISTENT_JSON_DB_URL, {
             method: 'PUT',
@@ -1320,7 +1347,7 @@
               'Content-Type': 'application/json',
               'apiKey': PERSISTENT_DB_API_KEY
             },
-            body: JSON.stringify(statePayload)
+            body: JSON.stringify(cloudStreamPayload)
           });
           if (resPerm.status === 404) {
             resPerm = await fetch(PERSISTENT_JSON_DB_URL, {
@@ -1329,15 +1356,15 @@
                 'Content-Type': 'application/json',
                 'apiKey': PERSISTENT_DB_API_KEY
               },
-              body: JSON.stringify(statePayload)
+              body: JSON.stringify(cloudStreamPayload)
             });
           }
           if (resPerm.ok) savedOk = true;
         } catch (e) {}
 
-        // 4. Ntfy Real-time Stream Broadcast
+        // 4. Ntfy Real-time Stream Broadcast (Lightweight < 2KB so it never truncates!)
         try {
-          const compressed = await compressGzip(JSON.stringify(statePayload));
+          const compressed = await compressGzip(JSON.stringify(cloudStreamPayload));
           const res = await fetch(`${DB_CORE_TOPIC_URL}?_t=${Date.now()}`, {
             method: 'POST',
             cache: 'no-store',
@@ -2047,14 +2074,14 @@
           img.onload = function() {
             const minDim = Math.min(img.width, img.height);
             const canvas = document.createElement('canvas');
-            canvas.width = 72;
-            canvas.height = 72;
+            canvas.width = 64;
+            canvas.height = 64;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 72, 72);
-            // 壓縮控制在 2.6KB 以內，確保專屬圖片通道 100% 寫入不被截斷
-            let dataUrl = canvas.toDataURL('image/jpeg', 0.62);
-            if (dataUrl.length > 2800) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.45);
+            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 64, 64);
+            // 壓縮控制在 2.0KB 以內，確保專屬圖片通道與雲端 100% 寫入不截斷
+            let dataUrl = canvas.toDataURL('image/jpeg', 0.58);
+            if (dataUrl.length > 2200) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.42);
             }
             resolve(dataUrl);
           };
