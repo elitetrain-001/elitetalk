@@ -36,7 +36,7 @@
           </div>
           <div>
             <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-              精英國際教育 EliteTalk 外師媒合平台
+              菁英國際教育 EliteTalk 外師媒合平台
             </h1>
             <p class="text-[11px] text-slate-500">Elite International Education · Multi-Campus Cloud System</p>
           </div>
@@ -128,12 +128,15 @@
     <!-- 檢視 1：學生預約 / 媒合 -->
     <section id="view-student" class="space-y-4">
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div class="flex items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span>
           <h3 class="text-base font-bold text-slate-900">當日口說課表</h3>
           <span id="student-slot-count-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-100">
             共 0 個時段開放
           </span>
+          <button id="student-full-count-hint" onclick="showAllQuotaSlots()" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+            另有 0 堂已額滿 (點擊檢視)
+          </button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -200,7 +203,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-100">
           <div class="flex items-center gap-3.5">
-            <img id="admin-teacher-avatar" src="https://placehold.co/150x150/0284c7/ffffff?text=T" alt="外師頭像" class="w-14 h-14 rounded-full object-cover border-2 border-sky-200 shadow-sm">
+            <img id="admin-teacher-avatar" src="https://placehold.co/150x150/0284c7/ffffff?text=T" onerror="this.src='https://placehold.co/150x150/0284c7/ffffff?text=T'" alt="外師頭像" class="w-14 h-14 rounded-full object-cover border-2 border-sky-200 shadow-sm">
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <select id="admin-teacher-select" onchange="selectAdminTeacher(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"></select>
@@ -574,15 +577,15 @@
     const MASTER_PASSWORD = 'elite28371657';
     const MAX_STUDENTS_PER_SLOT = 3;
     const JSONBLOB_API_URL = 'https://jsonblob.com/api/jsonBlob';
-    const DB_CORE_TOPIC_URL = 'https://ntfy.sh/elitetalk_core_db_v11_28371657';
-    const DB_AVATAR_TOPIC_PREFIX = 'https://ntfy.sh/elitetalk_avatar_v11_28371657_';
-    const LOCAL_AVATAR_CACHE_KEY = 'elitetalk_avatar_cache_v4';
-    const LOCAL_VAULT_KEY = 'elitetalk_persistent_vault_v4';
-    const LOCAL_BLOB_URL_KEY = 'elitetalk_jsonblob_url_v1';
+    const DB_CORE_TOPIC_URL = 'https://ntfy.sh/elitetalk_core_db_v12_28371657';
+    const DB_AVATAR_TOPIC_PREFIX = 'https://ntfy.sh/elitetalk_avatar_v12_28371657_';
+    const LOCAL_AVATAR_CACHE_KEY = 'elitetalk_avatar_cache_v5';
+    const LOCAL_VAULT_KEY = 'elitetalk_persistent_vault_v5';
+    const LOCAL_BLOB_URL_KEY = 'elitetalk_jsonblob_url_v2';
     const SB_CONFIG_KEY = 'elitetalk_supabase_cfg_v1';
     const SESSION_USER_KEY = 'elitetalk_editor_session_v1';
 
-    // 每日可排課時段 (09:00 ~ 21:30，每30分鐘一堂)
+    // 每日可排課時段 (09:00 ~ 21:30，每 30 分鐘一堂)
     function generateTimeIntervals() {
       const slots = [];
       let hour = 9;
@@ -637,9 +640,11 @@
     let auditLogs = [];
     let dbUpdatedAt = 0;
     let isSyncBusy = false;
+    let isSavingToDb = false;
     let avatarMemoryCache = {};
     let currentEditor = null;
     let pendingConfirmCallback = null;
+    let pendingPostLoginAction = null;
     let supabaseClient = null;
     let activeJsonBlobUrl = localStorage.getItem(LOCAL_BLOB_URL_KEY) || '';
     let hasPerformedInitialAutoAlign = false;
@@ -657,7 +662,22 @@
     let activeAdminTeacherId = teachers[0].id;
     let currentViewMode = 'student';
 
-    // ==================== 3. 工具函式 ====================
+    // ==================== 3. 核心解析與工具函式 ====================
+    // 安全解析 slotKey (支援 teacherId 內含底線，例如 t_elite01_2026-12-01_1400)
+    function parseSlotKey(slotKey) {
+      if (!slotKey || typeof slotKey !== 'string') {
+        return { teacherId: '', dateStr: '', slotId: '' };
+      }
+      const parts = slotKey.split('_');
+      if (parts.length < 3) {
+        return { teacherId: '', dateStr: '', slotId: '' };
+      }
+      const slotId = parts.pop();
+      const dateStr = parts.pop();
+      const teacherId = parts.join('_');
+      return { teacherId, dateStr, slotId };
+    }
+
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
@@ -676,7 +696,7 @@
       clearTimeout(window.__toastTimer);
       window.__toastTimer = setTimeout(() => {
         box.classList.add('hidden');
-      }, 3200);
+      }, 3500);
     }
 
     function formatDateIso(d) {
@@ -705,7 +725,7 @@
       return copy;
     }
 
-    // 僅載入「開啟日期前兩週（14天前）及之後」的排班與報名資料以確保秒速開啟
+    // 僅載入「開啟日期前兩週 (14天前) 及之後」的排班與報名資料以確保秒速開啟
     function getRollingWindowStartDateStr() {
       const d = new Date();
       d.setDate(d.getDate() - 14);
@@ -717,20 +737,32 @@
       const filteredAvail = {};
       const filteredBook = {};
       Object.keys(availObj || {}).forEach(k => {
-        const parts = k.split('_');
-        const datePart = parts.find(p => /^\d{4}-\d{2}-\d{2}$/.test(p));
-        if (!datePart || datePart >= cutoff) {
-          filteredAvail[k] = availObj[k];
+        const { dateStr } = parseSlotKey(k);
+        if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr >= cutoff) {
+          if (availObj[k] === true) filteredAvail[k] = true;
         }
       });
       Object.keys(bookObj || {}).forEach(k => {
-        const parts = k.split('_');
-        const datePart = parts.find(p => /^\d{4}-\d{2}-\d{2}$/.test(p));
-        if (!datePart || datePart >= cutoff) {
-          filteredBook[k] = bookObj[k];
+        const { dateStr } = parseSlotKey(k);
+        if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr >= cutoff) {
+          if (Array.isArray(bookObj[k]) && bookObj[k].length > 0) {
+            filteredBook[k] = bookObj[k];
+          }
         }
       });
       return { availability: filteredAvail, bookings: filteredBook };
+    }
+
+    function normalizeBlobUrl(rawUrl) {
+      if (!rawUrl || typeof rawUrl !== 'string') return '';
+      const trimmed = rawUrl.trim();
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        return trimmed.replace(/^http:\/\//i, 'https://');
+      }
+      if (trimmed.startsWith('/api/jsonBlob/')) {
+        return `https://jsonblob.com${trimmed}`;
+      }
+      return '';
     }
 
     function updateDbStatusBadge(text, stateType = 'ok') {
@@ -811,16 +843,15 @@
       }
     }
 
-    function saveAvatarLocalCache(teacherId, dataUrl) {
+    function saveAvatarLocalCache(teacherId, dataUrl, version = 0) {
       if (!teacherId || !dataUrl) return;
-      avatarMemoryCache[teacherId] = dataUrl;
+      avatarMemoryCache[teacherId] = { dataUrl, version: version || Date.now() };
       try {
         localStorage.setItem(LOCAL_AVATAR_CACHE_KEY, JSON.stringify(avatarMemoryCache));
       } catch (e) {
-        // 若儲存空間滿，僅保留最近 10 位外師頭像快取
         try {
           const keys = Object.keys(avatarMemoryCache);
-          if (keys.length > 10) {
+          if (keys.length > 15) {
             delete avatarMemoryCache[keys[0]];
             localStorage.setItem(LOCAL_AVATAR_CACHE_KEY, JSON.stringify(avatarMemoryCache));
           }
@@ -828,9 +859,22 @@
       }
     }
 
-    async function pushTeacherAvatarToCloud(teacherId, dataUrl) {
+    function getCachedAvatarUrl(teacherId) {
+      const entry = avatarMemoryCache[teacherId];
+      if (!entry) return null;
+      if (typeof entry === 'string') return entry;
+      return entry.dataUrl || null;
+    }
+
+    function getCachedAvatarVersion(teacherId) {
+      const entry = avatarMemoryCache[teacherId];
+      if (!entry || typeof entry === 'string') return 0;
+      return entry.version || 0;
+    }
+
+    async function pushTeacherAvatarToCloud(teacherId, dataUrl, version) {
       if (!teacherId || !dataUrl) return;
-      saveAvatarLocalCache(teacherId, dataUrl);
+      saveAvatarLocalCache(teacherId, dataUrl, version);
       try {
         await fetch(`${DB_AVATAR_TOPIC_PREFIX}${encodeURIComponent(teacherId)}?_t=${Date.now()}`, {
           method: 'POST',
@@ -839,8 +883,12 @@
       } catch (e) {}
     }
 
-    async function fetchTeacherAvatarFromCloud(teacherId) {
-      if (avatarMemoryCache[teacherId]) return avatarMemoryCache[teacherId];
+    async function fetchTeacherAvatarFromCloud(teacherId, expectedVersion = 0) {
+      const cachedUrl = getCachedAvatarUrl(teacherId);
+      const cachedVer = getCachedAvatarVersion(teacherId);
+      if (cachedUrl && expectedVersion > 0 && cachedVer >= expectedVersion) {
+        return cachedUrl;
+      }
       try {
         const res = await fetch(`${DB_AVATAR_TOPIC_PREFIX}${encodeURIComponent(teacherId)}/json?poll=1&since=all&_t=${Date.now()}`, {
           method: 'GET',
@@ -854,7 +902,7 @@
               try {
                 const msg = JSON.parse(lines[i]);
                 if (msg && msg.message && msg.message.startsWith('data:image')) {
-                  saveAvatarLocalCache(teacherId, msg.message);
+                  saveAvatarLocalCache(teacherId, msg.message, expectedVersion || Date.now());
                   return msg.message;
                 }
               } catch (e) {}
@@ -862,7 +910,7 @@
           }
         }
       } catch (e) {}
-      return null;
+      return cachedUrl || null;
     }
 
     // ==================== 6. Supabase 連線初始化 ====================
@@ -894,19 +942,19 @@
         localStorage.setItem(SB_CONFIG_KEY, JSON.stringify({ url, key }));
         supabaseClient = createClient(url, key);
         document.getElementById('sb-conn-status').textContent = '目前狀態：已連線專屬 Supabase 永久資料庫 ✅';
-        await saveToDatabase('綁定專屬 Supabase 永久資料庫');
+        await saveToDatabase('綁定專屬 Supabase 永久資料庫', true);
         showToast('Supabase 永久資料庫連線並同步成功！');
       } catch (e) {
         showToast('連線設定失敗，請檢查網址與金鑰格式', '❌');
       }
     };
 
-    // ==================== 7. 核心資料庫讀取與寫入 (無損聯集合併 + 雙層永久儲存) ====================
+    // ==================== 7. 核心資料庫讀取與寫入 (商用防覆蓋 + 雙層永久儲存) ====================
     async function fetchLatestCoreStateFromCloud() {
       let latestState = null;
-      let discoveredBlobUrl = activeJsonBlobUrl;
+      let discoveredBlobUrl = normalizeBlobUrl(activeJsonBlobUrl);
 
-      // 1. Supabase Permanent PostgreSQL (Highest Priority if configured)
+      // 1. Supabase Permanent PostgreSQL (最高優先權)
       if (supabaseClient) {
         try {
           const { data } = await supabaseClient.from('lesson_hub_state').select('payload').eq('id', 'central_state').single();
@@ -919,7 +967,7 @@
         } catch (e) {}
       }
 
-      // 2. Ntfy Real-time Stream (Carries latest delta + active JSONBlob permanent URL)
+      // 2. Ntfy 即時廣播串流 (永遠 < 3.8KB，攜帶最新文字狀態與永久 JSONBlob 節點指標)
       try {
         const res = await fetch(`${DB_CORE_TOPIC_URL}/json?poll=1&since=all&_t=${Date.now()}`, {
           method: 'GET',
@@ -936,15 +984,19 @@
                   const jsonStr = await decompressGzip(msg.message);
                   if (!jsonStr) continue;
                   const parsed = JSON.parse(jsonStr);
-                  if (parsed && parsed.blobUrl && typeof parsed.blobUrl === 'string' && parsed.blobUrl.startsWith('https://jsonblob.com/api/jsonBlob/')) {
-                    discoveredBlobUrl = parsed.blobUrl;
-                    activeJsonBlobUrl = discoveredBlobUrl;
-                    try { localStorage.setItem(LOCAL_BLOB_URL_KEY, discoveredBlobUrl); } catch (e) {}
+                  const foundBlob = normalizeBlobUrl(parsed?.blobUrl);
+                  if (foundBlob) {
+                    discoveredBlobUrl = foundBlob;
+                    activeJsonBlobUrl = foundBlob;
+                    try { localStorage.setItem(LOCAL_BLOB_URL_KEY, foundBlob); } catch (e) {}
                   }
-                  if (parsed && Array.isArray(parsed.teachers)) {
+                  if (parsed && Array.isArray(parsed.teachers) && !parsed.pointerOnly) {
                     if (!latestState || (parsed.updatedAt || 0) > (latestState.updatedAt || 0)) {
                       latestState = parsed;
                     }
+                    break;
+                  }
+                  if (parsed && parsed.pointerOnly && foundBlob) {
                     break;
                   }
                 }
@@ -954,7 +1006,7 @@
         }
       } catch (e) {}
 
-      // 3. Permanent JSONBlob Cloud Document (Persists indefinitely across days!)
+      // 3. 永久 JSONBlob 雲端資料庫 (無 4KB 限制，跨日永久保存所有外師高畫質大頭貼與完整排課)
       if (discoveredBlobUrl) {
         try {
           const resBlob = await fetch(`${discoveredBlobUrl}?_t=${Date.now()}`, {
@@ -965,7 +1017,7 @@
           if (resBlob.ok) {
             const parsedBlob = await resBlob.json();
             if (parsedBlob && Array.isArray(parsedBlob.teachers)) {
-              if (!latestState || (parsedBlob.updatedAt || 0) > (latestState.updatedAt || 0)) {
+              if (!latestState || (parsedBlob.updatedAt || 0) >= (latestState.updatedAt || 0)) {
                 latestState = parsedBlob;
               }
             }
@@ -976,10 +1028,86 @@
       return latestState;
     }
 
+    // 將權威狀態安全套用到記憶體並還原所有外師真實頭像
+    async function applyAuthoritativeState(stateObj) {
+      if (!stateObj || !Array.isArray(stateObj.teachers) || stateObj.teachers.length === 0) return;
+
+      const hydratedTeachers = await Promise.all(
+        stateObj.teachers.map(async (t) => {
+          const fallbackUrl = (t.avatar && typeof t.avatar === 'string' && !t.avatar.startsWith('data:image'))
+            ? t.avatar
+            : `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`;
+
+          const targetVer = t.avatarVersion || 0;
+
+          if (t.avatarData && typeof t.avatarData === 'string' && t.avatarData.startsWith('data:image')) {
+            saveAvatarLocalCache(t.id, t.avatarData, targetVer);
+            return { ...t, avatar: t.avatarData, hasCustomAvatar: true };
+          }
+          if (t.avatar && typeof t.avatar === 'string' && t.avatar.startsWith('data:image')) {
+            saveAvatarLocalCache(t.id, t.avatar, targetVer);
+            return { ...t, avatar: t.avatar, hasCustomAvatar: true };
+          }
+
+          if (t.hasCustomAvatar || getCachedAvatarUrl(t.id)) {
+            const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id, targetVer);
+            if (cloudAvatar) {
+              return { ...t, avatar: cloudAvatar, hasCustomAvatar: true };
+            }
+          }
+
+          return { ...t, avatar: fallbackUrl };
+        })
+      );
+
+      teachers = hydratedTeachers;
+      const windowed = filterActiveWindowRecords(stateObj.availability || {}, stateObj.bookings || {});
+      availability = windowed.availability;
+      bookings = windowed.bookings;
+
+      if (Array.isArray(stateObj.authorizedAccounts) && stateObj.authorizedAccounts.length > 0) {
+        // 確保系統保留帳號 admin 永遠存在
+        const hasAdmin = stateObj.authorizedAccounts.some(a => a.isSystem || a.username === 'admin');
+        authorizedAccounts = hasAdmin
+          ? stateObj.authorizedAccounts
+          : [
+              { branch: '總部核心', holder: '系統管理員', username: 'admin', password: '123', createdAt: '2026/01/01', isSystem: true },
+              ...stateObj.authorizedAccounts
+            ];
+      }
+      if (Array.isArray(stateObj.auditLogs)) {
+        auditLogs = stateObj.auditLogs;
+      }
+
+      dbUpdatedAt = stateObj.updatedAt || Date.now();
+
+      if (!teachers.some(t => t.id === activeAdminTeacherId)) {
+        activeAdminTeacherId = teachers[0].id;
+      }
+
+      // 同步更新本機安全保險箱
+      try {
+        const localVaultSnapshot = {
+          updatedAt: dbUpdatedAt,
+          teachers: teachers.map(t => ({
+            ...t,
+            avatarData: (t.avatar && t.avatar.startsWith('data:image')) ? t.avatar : (getCachedAvatarUrl(t.id) || null)
+          })),
+          availability,
+          bookings,
+          authorizedAccounts,
+          auditLogs
+        };
+        localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(localVaultSnapshot));
+      } catch (e) {}
+    }
+
     // 步驟 1：開啟網頁時，先去讀資料庫中的資訊，然後展現頁面
     async function loadFromDatabase(isInitialBoot = false) {
-      if (isSyncBusy) return;
+      if (isSyncBusy || isSavingToDb) return;
       isSyncBusy = true;
+      const versionBeforeFetch = dbUpdatedAt;
+
       if (isInitialBoot) {
         updateDbStatusBadge('正在讀取資料庫...', 'syncing');
       }
@@ -992,84 +1120,34 @@
         } catch (e) {}
 
         const cloudState = await fetchLatestCoreStateFromCloud();
+
+        // 若讀取期間剛好有本地寫入完成，放棄此次舊讀取避免覆蓋新寫入
+        if (isSavingToDb || dbUpdatedAt !== versionBeforeFetch) {
+          return;
+        }
+
         let chosenState = null;
+        let needAutoHealLocalToCloud = false;
 
         if (cloudState && localVaultState) {
-          chosenState = (cloudState.updatedAt || 0) >= (localVaultState.updatedAt || 0) ? cloudState : localVaultState;
-        } else {
-          chosenState = cloudState || localVaultState;
+          if ((cloudState.updatedAt || 0) >= (localVaultState.updatedAt || 0)) {
+            chosenState = cloudState;
+          } else {
+            chosenState = localVaultState;
+            needAutoHealLocalToCloud = true;
+          }
+        } else if (cloudState) {
+          chosenState = cloudState;
+        } else if (localVaultState) {
+          chosenState = localVaultState;
+          needAutoHealLocalToCloud = true;
         }
 
         if (chosenState && Array.isArray(chosenState.teachers) && chosenState.teachers.length > 0) {
-          // 聯集合併外師名單，確保任何新增外師不遺失
-          const mergedTeacherMap = new Map();
-          if (localVaultState && Array.isArray(localVaultState.teachers)) {
-            localVaultState.teachers.forEach(t => mergedTeacherMap.set(t.id, t));
-          }
-          chosenState.teachers.forEach(t => {
-            const existing = mergedTeacherMap.get(t.id);
-            if (!existing || (t.avatarVersion || 0) >= (existing.avatarVersion || 0)) {
-              mergedTeacherMap.set(t.id, { ...existing, ...t });
-            } else {
-              mergedTeacherMap.set(t.id, { ...t, avatar: existing.avatar, avatarData: existing.avatarData, avatarVersion: existing.avatarVersion });
-            }
-          });
-
-          const rawTeachersList = Array.from(mergedTeacherMap.values());
-
-          const hydratedTeachers = await Promise.all(
-            rawTeachersList.map(async (t) => {
-              const fallbackUrl = (t.avatar && !t.avatar.startsWith('data:image'))
-                ? t.avatar
-                : `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`;
-
-              if (t.avatarData && typeof t.avatarData === 'string' && t.avatarData.startsWith('data:image')) {
-                saveAvatarLocalCache(t.id, t.avatarData);
-                return { ...t, avatar: t.avatarData, hasCustomAvatar: true };
-              }
-              if (t.avatar && typeof t.avatar === 'string' && t.avatar.startsWith('data:image')) {
-                saveAvatarLocalCache(t.id, t.avatar);
-                return { ...t, avatar: t.avatar, hasCustomAvatar: true };
-              }
-
-              if (t.hasCustomAvatar || avatarMemoryCache[t.id]) {
-                if (!avatarMemoryCache[t.id]) {
-                  const cloudAvatar = await fetchTeacherAvatarFromCloud(t.id);
-                  if (cloudAvatar) {
-                    return { ...t, avatar: cloudAvatar, hasCustomAvatar: true };
-                  }
-                }
-                if (avatarMemoryCache[t.id]) {
-                  return { ...t, avatar: avatarMemoryCache[t.id], hasCustomAvatar: true };
-                }
-              }
-
-              return { ...t, avatar: fallbackUrl };
-            })
-          );
-
-          teachers = hydratedTeachers;
-          const windowed = filterActiveWindowRecords(chosenState.availability || {}, chosenState.bookings || {});
-          availability = windowed.availability;
-          bookings = windowed.bookings;
-
-          if (Array.isArray(chosenState.authorizedAccounts) && chosenState.authorizedAccounts.length > 0) {
-            // 聯集合併分校帳號，確保任何新核發帳號不遺失
-            const accMap = new Map();
-            authorizedAccounts.forEach(a => accMap.set(a.username, a));
-            chosenState.authorizedAccounts.forEach(a => accMap.set(a.username, a));
-            authorizedAccounts = Array.from(accMap.values());
-          }
-          if (Array.isArray(chosenState.auditLogs)) {
-            auditLogs = chosenState.auditLogs;
-          }
-          dbUpdatedAt = chosenState.updatedAt || Date.now();
-
-          if (!teachers.some(t => t.id === activeAdminTeacherId)) {
-            activeAdminTeacherId = teachers[0].id;
+          if (isInitialBoot || (chosenState.updatedAt || 0) > dbUpdatedAt) {
+            await applyAuthoritativeState(chosenState);
           }
 
-          // 首次載入時，若目前選取日無排課，智慧自動對齊至最近有排課的日期
           if (!hasPerformedInitialAutoAlign) {
             hasPerformedInitialAutoAlign = true;
             autoAlignToNearestScheduledDate();
@@ -1077,8 +1155,10 @@
 
           updateDbStatusBadge(`已同步資料庫 (${formatTimeShort(dbUpdatedAt)})`, 'ok');
 
-          if (localVaultState && (!cloudState || (localVaultState.updatedAt || 0) > (cloudState.updatedAt || 0))) {
-            setTimeout(() => saveToDatabase('自動回補最新資料', true), 400);
+          if (needAutoHealLocalToCloud) {
+            setTimeout(() => {
+              if (!isSavingToDb) saveToDatabase('自動回補最新資料至雲端', true);
+            }, 300);
           }
         } else {
           updateDbStatusBadge('已連線資料庫 (初始狀態)', 'ok');
@@ -1092,16 +1172,20 @@
     }
 
     function autoAlignToNearestScheduledDate() {
-      const hasTodaySlots = Object.keys(availability).some(k => availability[k] === true && k.includes(`_${selectedDateStr}_`));
+      const hasTodaySlots = Object.keys(availability).some(k => {
+        if (availability[k] !== true) return false;
+        return parseSlotKey(k).dateStr === selectedDateStr;
+      });
       if (hasTodaySlots) return;
 
       const todayIso = formatDateIso(systemToday);
       const datesWithSlots = new Set();
       Object.keys(availability).forEach(k => {
         if (availability[k] === true) {
-          const parts = k.split('_');
-          const dStr = parts.find(p => /^\d{4}-\d{2}-\d{2}$/.test(p));
-          if (dStr) datesWithSlots.add(dStr);
+          const { dateStr } = parseSlotKey(k);
+          if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+            datesWithSlots.add(dateStr);
+          }
         }
       });
       if (datesWithSlots.size === 0) return;
@@ -1116,103 +1200,81 @@
       }
     }
 
-    // 步驟 2：有登入帳號、按下確認後，才將資料寫入資料庫 (含寫入前雲端合併防覆蓋)
+    // 步驟 2：有登入帳號、按下確認後，先同步最新基準再執行本次異動並寫入資料庫
     async function saveToDatabase(actionDesc = '資料異動', isSilentAutoHeal = false, mutateAfterMergeFn = null) {
+      if (isSavingToDb) {
+        showToast('前一次儲存正在進行中，請稍候...', '⏳');
+        return false;
+      }
+      isSavingToDb = true;
+      isSyncBusy = true;
       updateDbStatusBadge('正在寫入資料庫...', 'syncing');
 
       try {
-        // 寫入前先向雲端拉取最新狀態並安全合併，避免不同分校同時預約互相覆蓋
-        const remoteLatest = await fetchLatestCoreStateFromCloud();
-        if (remoteLatest && (remoteLatest.updatedAt || 0) > dbUpdatedAt) {
-          if (Array.isArray(remoteLatest.teachers)) {
-            const tMap = new Map(teachers.map(t => [t.id, t]));
-            remoteLatest.teachers.forEach(rt => {
-              if (!tMap.has(rt.id)) tMap.set(rt.id, rt);
-            });
-            teachers = Array.from(tMap.values());
-          }
-          if (remoteLatest.availability) {
-            availability = { ...remoteLatest.availability, ...availability };
-          }
-          if (remoteLatest.bookings) {
-            Object.keys(remoteLatest.bookings).forEach(slotKey => {
-              const localList = bookings[slotKey] || [];
-              const remoteList = remoteLatest.bookings[slotKey] || [];
-              const mergedMap = new Map();
-              remoteList.forEach(b => mergedMap.set(b.id, b));
-              localList.forEach(b => mergedMap.set(b.id, b));
-              const mergedArr = Array.from(mergedMap.values()).slice(0, MAX_STUDENTS_PER_SLOT);
-              if (mergedArr.length > 0) bookings[slotKey] = mergedArr;
-            });
-          }
-          if (Array.isArray(remoteLatest.authorizedAccounts)) {
-            const aMap = new Map(authorizedAccounts.map(a => [a.username, a]));
-            remoteLatest.authorizedAccounts.forEach(ra => aMap.set(ra.username, ra));
-            authorizedAccounts = Array.from(aMap.values());
+        // 寫入前先向雲端拉取最新狀態作為權威基準，避免多人同時操作覆蓋別人的更改
+        if (!isSilentAutoHeal) {
+          const remoteLatest = await fetchLatestCoreStateFromCloud();
+          if (remoteLatest && (remoteLatest.updatedAt || 0) > dbUpdatedAt) {
+            await applyAuthoritativeState(remoteLatest);
           }
         }
 
+        // 在最新基準上執行本次確認的異動 (回傳 false 代表已被邏輯攔截，例如剛額滿)
         if (typeof mutateAfterMergeFn === 'function') {
-          mutateAfterMergeFn();
+          const result = await mutateAfterMergeFn();
+          if (result === false) {
+            updateDbStatusBadge(`已同步資料庫 (${formatTimeShort(dbUpdatedAt)})`, 'ok');
+            return false;
+          }
         }
 
         const nowTs = Date.now();
         dbUpdatedAt = nowTs;
 
-        if (!isSilentAutoHeal && currentEditor) {
+        if (!isSilentAutoHeal) {
+          const actor = currentEditor || { branch: '總部主控', holder: '主控管理員', username: 'master' };
           auditLogs.unshift({
             time: new Date().toLocaleString('zh-TW', { hour12: false }),
-            branch: currentEditor.branch,
-            holder: currentEditor.holder,
-            username: currentEditor.username,
+            branch: actor.branch,
+            holder: actor.holder,
+            username: actor.username,
             action: '資料更動',
             detail: actionDesc
           });
           if (auditLogs.length > 200) auditLogs = auditLogs.slice(0, 200);
         }
 
-        const fullVaultPayload = {
+        const windowed = filterActiveWindowRecords(availability, bookings);
+        availability = windowed.availability;
+        bookings = windowed.bookings;
+
+        // 完整資料封包 (含所有外師真實照片，寫入 Local Vault / Supabase / JSONBlob)
+        const fullPersistentPayload = {
           updatedAt: nowTs,
-          teachers: teachers.map(t => ({
-            ...t,
-            avatar: avatarMemoryCache[t.id] || t.avatar,
-            avatarData: (avatarMemoryCache[t.id] || (t.avatar && t.avatar.startsWith('data:image') ? t.avatar : null))
-          })),
+          teachers: teachers.map(t => {
+            const realAvatar = (typeof t.avatar === 'string' && t.avatar.startsWith('data:image'))
+              ? t.avatar
+              : (getCachedAvatarUrl(t.id) || null);
+            return {
+              id: t.id,
+              name: t.name,
+              tag: t.tag,
+              bio: t.bio,
+              hasCustomAvatar: Boolean(t.hasCustomAvatar || realAvatar),
+              avatarVersion: t.avatarVersion || 0,
+              avatarData: realAvatar,
+              avatar: realAvatar || `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
+            };
+          }),
           availability,
           bookings,
           authorizedAccounts,
           auditLogs
         };
+
         try {
-          localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(fullVaultPayload));
+          localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(fullPersistentPayload));
         } catch (e) {}
-
-        const lightweightTeachers = teachers.map(t => {
-          const inlinePhoto = (typeof t.avatar === 'string' && t.avatar.startsWith('data:image') && t.avatar.length <= 2200)
-            ? t.avatar
-            : ((avatarMemoryCache[t.id] && avatarMemoryCache[t.id].length <= 2200) ? avatarMemoryCache[t.id] : null);
-          return {
-            id: t.id,
-            name: t.name,
-            tag: t.tag,
-            bio: t.bio,
-            hasCustomAvatar: Boolean(t.hasCustomAvatar || inlinePhoto),
-            avatarVersion: t.avatarVersion || 0,
-            avatarData: inlinePhoto,
-            avatar: `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
-          };
-        });
-
-        const windowed = filterActiveWindowRecords(availability, bookings);
-        const cloudStreamPayload = {
-          updatedAt: nowTs,
-          blobUrl: activeJsonBlobUrl || '',
-          teachers: lightweightTeachers,
-          availability: windowed.availability,
-          bookings: windowed.bookings,
-          authorizedAccounts,
-          auditLogs: auditLogs.slice(0, 25)
-        };
 
         let savedOk = false;
 
@@ -1221,47 +1283,82 @@
           try {
             const { error } = await supabaseClient.from('lesson_hub_state').upsert({
               id: 'central_state',
-              payload: cloudStreamPayload,
+              payload: fullPersistentPayload,
               updated_at: new Date(nowTs).toISOString()
             });
             if (!error) savedOk = true;
           } catch (e) {}
         }
 
-        // 2. Permanent JSONBlob Cloud Storage (Auto-creates on first write, updates via PUT thereafter)
+        // 2. Permanent JSONBlob Cloud Storage (無 4KB 上限、跨日永久保存，若舊節點失效則自動新建)
         try {
+          let putSucceeded = false;
           if (activeJsonBlobUrl) {
             const putRes = await fetch(activeJsonBlobUrl, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify(cloudStreamPayload)
+              body: JSON.stringify(fullPersistentPayload)
             });
-            if (putRes.ok) savedOk = true;
-          } else {
+            if (putRes.ok) {
+              putSucceeded = true;
+              savedOk = true;
+            } else if (putRes.status === 404 || putRes.status === 410) {
+              activeJsonBlobUrl = '';
+            }
+          }
+          if (!putSucceeded) {
             const postRes = await fetch(JSONBLOB_API_URL, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify(cloudStreamPayload)
+              body: JSON.stringify(fullPersistentPayload)
             });
             if (postRes.ok) {
               const loc = postRes.headers.get('Location') || postRes.headers.get('location');
-              if (loc) {
-                activeJsonBlobUrl = loc.startsWith('http') ? loc : `https://jsonblob.com${loc}`;
-                cloudStreamPayload.blobUrl = activeJsonBlobUrl;
-                try { localStorage.setItem(LOCAL_BLOB_URL_KEY, activeJsonBlobUrl); } catch (e) {}
+              const xBlobId = postRes.headers.get('X-jsonblob') || postRes.headers.get('x-jsonblob');
+              const resolvedUrl = normalizeBlobUrl(loc) || (xBlobId ? `${JSONBLOB_API_URL}/${xBlobId}` : '');
+              if (resolvedUrl) {
+                activeJsonBlobUrl = resolvedUrl;
+                try { localStorage.setItem(LOCAL_BLOB_URL_KEY, resolvedUrl); } catch (e) {}
               }
               savedOk = true;
             }
           }
         } catch (e) {}
 
-        // 3. Ntfy Real-time Stream Broadcast
+        // 3. Ntfy 即時廣播通道 (嚴格控管 < 3.8KB，不含大頭貼 Base64，避免被伺服器轉成附件截斷)
         try {
-          const compressed = await compressGzip(JSON.stringify(cloudStreamPayload));
+          const lightStreamPayload = {
+            updatedAt: nowTs,
+            blobUrl: activeJsonBlobUrl || '',
+            teachers: teachers.map(t => ({
+              id: t.id,
+              name: t.name,
+              tag: t.tag,
+              bio: t.bio,
+              hasCustomAvatar: Boolean(t.hasCustomAvatar || getCachedAvatarUrl(t.id)),
+              avatarVersion: t.avatarVersion || 0,
+              avatar: `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent((t.name || 'T').slice(0, 2))}`
+            })),
+            availability,
+            bookings,
+            authorizedAccounts,
+            auditLogs: auditLogs.slice(0, 15)
+          };
+
+          let bodyToSend = await compressGzip(JSON.stringify(lightStreamPayload));
+          // 若資料極龐大超過 3800 Bytes，改發送輕量指標封包，讓各裝置直接從 JSONBlob 讀取完整大檔
+          if (bodyToSend.length > 3800 && activeJsonBlobUrl) {
+            bodyToSend = JSON.stringify({
+              updatedAt: nowTs,
+              blobUrl: activeJsonBlobUrl,
+              pointerOnly: true
+            });
+          }
+
           const res = await fetch(`${DB_CORE_TOPIC_URL}?_t=${Date.now()}`, {
             method: 'POST',
             cache: 'no-store',
-            body: compressed
+            body: bodyToSend
           });
           if (res.ok) savedOk = true;
         } catch (e) {}
@@ -1273,9 +1370,13 @@
           updateDbStatusBadge(`已存於本機保險箱 (${formatTimeShort(nowTs)})`, 'warn');
           if (!isSilentAutoHeal) showToast('已儲存於本機保險箱，網路恢復將自動同步', '⚠️');
         }
+        return true;
       } catch (err) {
         updateDbStatusBadge('寫入發生異常，已暫存本機', 'warn');
+        return false;
       } finally {
+        isSavingToDb = false;
+        isSyncBusy = false;
         refreshAllUI();
       }
     }
@@ -1317,8 +1418,9 @@
       }
     }
 
-    function requireLogin(promptText = '請先登入分校帳號才能更改資料庫！') {
+    function requireLogin(promptText = '請先登入分校帳號才能更改資料庫！', afterLoginFn = null) {
       if (currentEditor) return true;
+      pendingPostLoginAction = typeof afterLoginFn === 'function' ? afterLoginFn : null;
       showToast(promptText, '🔒');
       openLoginModal();
       return false;
@@ -1326,11 +1428,13 @@
 
     window.openLoginModal = function() {
       document.getElementById('login-error-msg').classList.add('hidden');
+      document.getElementById('login-password').value = '';
       document.getElementById('login-modal').classList.remove('hidden');
       setTimeout(() => document.getElementById('login-username')?.focus(), 50);
     };
 
     window.closeLoginModal = function() {
+      pendingPostLoginAction = null;
       document.getElementById('login-modal').classList.add('hidden');
     };
 
@@ -1350,8 +1454,13 @@
       };
       sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(currentEditor));
       updateAuthHeaderUI();
-      closeLoginModal();
+      const resumeAction = pendingPostLoginAction;
+      pendingPostLoginAction = null;
+      document.getElementById('login-modal').classList.add('hidden');
       showToast(`歡迎登入：${found.branch} ${found.holder}`);
+      if (typeof resumeAction === 'function') {
+        setTimeout(() => resumeAction(), 120);
+      }
     };
 
     window.logoutEditor = function() {
@@ -1361,10 +1470,13 @@
       showToast('已登出編輯者帳號', '👋');
     };
 
-    function requestConfirmedAction(message, onConfirmFn) {
-      if (!requireLogin()) return;
+    function requestConfirmedAction(message, onConfirmFn, skipEditorLogin = false) {
+      if (!skipEditorLogin && !requireLogin()) return;
       document.getElementById('confirm-action-message').textContent = message;
       pendingConfirmCallback = onConfirmFn;
+      const btn = document.getElementById('btn-confirm-execute');
+      btn.disabled = false;
+      btn.textContent = '確定更改並寫入資料庫';
       document.getElementById('confirm-action-modal').classList.remove('hidden');
     }
 
@@ -1375,9 +1487,17 @@
 
     document.getElementById('btn-confirm-execute').onclick = async function() {
       const fn = pendingConfirmCallback;
-      closeConfirmModal();
-      if (typeof fn === 'function') {
+      const btn = document.getElementById('btn-confirm-execute');
+      if (!fn || btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = '寫入資料庫中...';
+      pendingConfirmCallback = null;
+      try {
         await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '確定更改並寫入資料庫';
+        document.getElementById('confirm-action-modal').classList.add('hidden');
       }
     };
 
@@ -1437,6 +1557,12 @@
       if (!dateVal) return;
       const parts = dateVal.split('-').map(Number);
       const picked = new Date(parts[0], parts[1] - 1, parts[2]);
+      const dow = picked.getDay();
+      if (dow === 6 || dow === 0) {
+        // 週末自動導向至該週下一個週一，避免選到無頁籤日期
+        picked.setDate(picked.getDate() + (dow === 6 ? 2 : 1));
+        showToast('週末無口說排班，已自動切換至下週星期一', 'ℹ️');
+      }
       currentWeekMonday = getMondayOfDate(picked);
       selectedDateStr = formatDateIso(picked);
       refreshAllUI();
@@ -1523,14 +1649,21 @@
       }
     }
 
+    window.showAllQuotaSlots = function() {
+      document.getElementById('student-quota-filter').value = 'ALL';
+      renderStudentSchedule();
+    };
+
     window.renderStudentSchedule = function() {
       const teacherFilter = document.getElementById('student-teacher-filter').value;
       const quotaFilter = document.getElementById('student-quota-filter').value;
       const grid = document.getElementById('student-schedule-grid');
+      const fullHintBtn = document.getElementById('student-full-count-hint');
       grid.innerHTML = '';
 
       const items = [];
       let totalOpenRegardlessOfQuota = 0;
+      let hiddenFullCount = 0;
 
       teachers.forEach(t => {
         if (teacherFilter !== 'ALL' && t.id !== teacherFilter) return;
@@ -1541,7 +1674,10 @@
             const bookedList = bookings[key] || [];
             const count = bookedList.length;
             const isFull = count >= MAX_STUDENTS_PER_SLOT;
-            if (quotaFilter === 'AVAILABLE' && isFull) return;
+            if (quotaFilter === 'AVAILABLE' && isFull) {
+              hiddenFullCount++;
+              return;
+            }
             items.push({ key, teacher: t, slot, bookedList, count, isFull });
           }
         });
@@ -1550,12 +1686,19 @@
       items.sort((a, b) => a.slot.id.localeCompare(b.slot.id));
       document.getElementById('student-slot-count-badge').textContent = `共 ${items.length} 個時段開放`;
 
+      if (hiddenFullCount > 0) {
+        fullHintBtn.textContent = `另有 ${hiddenFullCount} 堂已額滿 (點擊檢視)`;
+        fullHintBtn.classList.remove('hidden');
+      } else {
+        fullHintBtn.classList.add('hidden');
+      }
+
       if (items.length === 0) {
         const msgMain = totalOpenRegardlessOfQuota > 0
           ? `本日共有 ${totalOpenRegardlessOfQuota} 堂開放課表，但目前已全數額滿`
           : '本日目前沒有開放口說課時段';
         const msgSub = totalOpenRegardlessOfQuota > 0
-          ? '可將右上角篩選切換為「顯示全部開放時段 (含額滿)」檢視名單，或切換其他日期'
+          ? '可點擊上方「點擊檢視」或將右上角篩選切換為「顯示全部開放時段 (含額滿)」'
           : '請切換上方星期分頁，或調整外師篩選條件';
         grid.innerHTML = `
           <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center">
@@ -1608,7 +1751,7 @@
             ${
               item.isFull
                 ? `<button disabled class="w-full py-2.5 rounded-xl text-xs font-bold text-slate-400 bg-slate-100 cursor-not-allowed">本時段名額已滿</button>`
-                : `<button onclick="openBookingModal('${escapeHtml(item.key)}')" class="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 transition">+ 立即填表報名</button>`
+                : `<button data-slot-key="${escapeHtml(item.key)}" onclick="openBookingModal(this.dataset.slotKey)" class="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 transition">+ 立即填表報名</button>`
             }
           </div>
         `;
@@ -1617,11 +1760,20 @@
     };
 
     window.openBookingModal = function(slotKey) {
-      if (!requireLogin('預約學生上課必須先登入分校帳號！')) return;
-      const [tId, dateStr, slotId] = slotKey.split('_');
-      const teacher = teachers.find(t => t.id === tId);
+      if (!requireLogin('預約學生上課必須先登入分校帳號！', () => window.openBookingModal(slotKey))) return;
+      const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+      const teacher = teachers.find(t => t.id === teacherId);
       const slot = TIME_SLOTS.find(s => s.id === slotId);
-      if (!teacher || !slot) return;
+      if (!teacher || !slot) {
+        showToast('找不到該課程時段資料，請重新同步後再試', '⚠️');
+        return;
+      }
+
+      if ((bookings[slotKey] || []).length >= MAX_STUDENTS_PER_SLOT) {
+        showToast('抱歉，本時段名額已滿！', '⚠️');
+        renderStudentSchedule();
+        return;
+      }
 
       document.getElementById('booking-slot-key').value = slotKey;
       document.getElementById('booking-slot-summary').textContent =
@@ -1631,6 +1783,7 @@
       document.getElementById('book-branch').value = currentEditor?.branch || '';
       document.getElementById('book-contact').value = currentEditor?.holder || '';
       document.getElementById('booking-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('book-zh-name')?.focus(), 50);
     };
 
     window.closeBookingModal = function() {
@@ -1645,6 +1798,11 @@
       const branchName = document.getElementById('book-branch').value.trim();
       const contactTeacher = document.getElementById('book-contact').value.trim();
 
+      if (!zhName || !enName || !branchName || !contactTeacher) {
+        showToast('請完整填寫所有必填欄位！', '⚠️');
+        return;
+      }
+
       const currentList = bookings[slotKey] || [];
       if (currentList.length >= MAX_STUDENTS_PER_SLOT) {
         showToast('抱歉，該時段剛剛已額滿！', '⚠️');
@@ -1652,15 +1810,38 @@
         return;
       }
 
+      const isDupLocal = currentList.some(
+        b => b.zhName.trim().toLowerCase() === zhName.toLowerCase() && b.enName.trim().toLowerCase() === enName.toLowerCase()
+      );
+      if (isDupLocal) {
+        showToast(`學生「${zhName} (${enName})」已報名此時段，請勿重複報名！`, '⚠️');
+        return;
+      }
+
+      const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+      const teacherName = teachers.find(t => t.id === teacherId)?.name || teacherId;
+      const slotLabel = TIME_SLOTS.find(s => s.id === slotId)?.label || slotId;
+
       closeBookingModal();
       requestConfirmedAction(
-        `確定為學生「${zhName} (${enName}) - ${branchName}」預約此時段並寫入資料庫嗎？`,
+        `確定為學生「${zhName} (${enName}) - ${branchName}」預約【${teacherName} · ${dateStr} (${slotLabel})】並寫入資料庫嗎？`,
         async () => {
-          await saveToDatabase(`新增學生預約：${zhName} (${enName}) [${slotKey}]`, false, () => {
+          await saveToDatabase(`新增學生預約：${zhName} (${enName}) [${teacherName} ${dateStr} ${slotLabel}]`, false, () => {
+            if (availability[slotKey] !== true) {
+              showToast('此時段已被關閉，無法報名！', '⚠️');
+              return false;
+            }
             if (!bookings[slotKey]) bookings[slotKey] = [];
             if (bookings[slotKey].length >= MAX_STUDENTS_PER_SLOT) {
               showToast('此時段剛好已額滿，無法重複寫入！', '⚠️');
-              return;
+              return false;
+            }
+            const isDupRemote = bookings[slotKey].some(
+              b => b.zhName.trim().toLowerCase() === zhName.toLowerCase() && b.enName.trim().toLowerCase() === enName.toLowerCase()
+            );
+            if (isDupRemote) {
+              showToast(`學生「${zhName} (${enName})」已在雲端名冊中！`, '⚠️');
+              return false;
             }
             bookings[slotKey].push({
               id: 'bk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -1669,6 +1850,7 @@
               branchName,
               contactTeacher
             });
+            return true;
           });
         }
       );
@@ -1685,13 +1867,13 @@
       const branchSet = new Set();
 
       Object.keys(bookings).forEach(slotKey => {
-        const [tId, dateStr, slotId] = slotKey.split('_');
+        const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
         const slot = TIME_SLOTS.find(s => s.id === slotId);
         (bookings[slotKey] || []).forEach(st => {
           if (st.branchName) branchSet.add(st.branchName);
           allItems.push({
             slotKey,
-            teacherId: tId,
+            teacherId,
             dateStr,
             timeSlot: slot ? slot.label : slotId,
             ...st
@@ -1701,7 +1883,7 @@
 
       const prevBranch = branchSelect.value;
       branchSelect.innerHTML = '<option value="ALL">全部分校</option>';
-      Array.from(branchSet).forEach(b => {
+      Array.from(branchSet).sort().forEach(b => {
         const opt = document.createElement('option');
         opt.value = b;
         opt.textContent = b;
@@ -1713,7 +1895,7 @@
         if (branchFilter !== 'ALL' && item.branchName !== branchFilter) return false;
         if (keyword) {
           const teacher = teachers.find(t => t.id === item.teacherId);
-          const hay = `${item.zhName} ${item.enName} ${item.branchName} ${item.contactTeacher} ${teacher?.name || ''}`.toLowerCase();
+          const hay = `${item.zhName} ${item.enName} ${item.branchName} ${item.contactTeacher} ${teacher?.name || ''} ${item.dateStr}`.toLowerCase();
           if (!hay.includes(keyword)) return false;
         }
         return true;
@@ -1726,7 +1908,7 @@
       }
 
       list.forEach(item => {
-        const teacher = teachers.find(t => t.id === item.teacherId) || { name: '外籍師資' };
+        const teacher = teachers.find(t => t.id === item.teacherId) || { name: '已移除外師' };
         const sameSlotCount = (bookings[item.slotKey] || []).length;
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 border-b border-slate-100';
@@ -1735,7 +1917,7 @@
           <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(teacher.name)}</td>
           <td class="py-3 px-4"><span class="font-bold text-slate-900">${escapeHtml(item.zhName)}</span> <span class="text-xs text-slate-500">(${escapeHtml(item.enName)})</span></td>
           <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-semibold">${escapeHtml(item.branchName)}</span> <span class="text-xs text-slate-500">/ ${escapeHtml(item.contactTeacher)}</span></td>
-          <td class="py-3 px-4 font-bold text-emerald-700">${sameSlotCount} / 3 人</td>
+          <td class="py-3 px-4 font-bold text-emerald-700">${sameSlotCount} / ${MAX_STUDENTS_PER_SLOT} 人</td>
           <td class="py-3 px-4 text-center">
             <button data-slot="${escapeHtml(item.slotKey)}" data-bid="${escapeHtml(item.id)}" data-name="${escapeHtml(item.zhName)}" onclick="confirmDropStudent(this.dataset.slot, this.dataset.bid, this.dataset.name)" class="px-3 py-1.5 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200">退選釋出</button>
           </td>
@@ -1745,15 +1927,22 @@
     };
 
     window.confirmDropStudent = function(slotKey, bookingId, studentName) {
-      if (!requireLogin('辦理學生退選必須先登入帳號！')) return;
+      if (!requireLogin('辦理學生退選必須先登入帳號！', () => window.confirmDropStudent(slotKey, bookingId, studentName))) return;
       if (!bookings[slotKey]) return;
 
+      const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+      const teacherName = teachers.find(t => t.id === teacherId)?.name || teacherId;
+      const slotLabel = TIME_SLOTS.find(s => s.id === slotId)?.label || slotId;
+
       requestConfirmedAction(
-        `確定為學生「${studentName}」辦理退選並釋出名額，寫入資料庫嗎？`,
+        `確定為學生「${studentName}」辦理退選【${teacherName} · ${dateStr} (${slotLabel})】並釋出名額，寫入資料庫嗎？`,
         async () => {
-          bookings[slotKey] = (bookings[slotKey] || []).filter(b => b.id !== bookingId);
-          if (bookings[slotKey].length === 0) delete bookings[slotKey];
-          await saveToDatabase(`辦理學生退選：${studentName} [${slotKey}]`);
+          await saveToDatabase(`辦理學生退選：${studentName} [${teacherName} ${dateStr} ${slotLabel}]`, false, () => {
+            if (!bookings[slotKey]) return false;
+            bookings[slotKey] = bookings[slotKey].filter(b => b.id !== bookingId);
+            if (bookings[slotKey].length === 0) delete bookings[slotKey];
+            return true;
+          });
         }
       );
     };
@@ -1804,7 +1993,7 @@
         btn.innerHTML = `
           <span class="font-mono text-[11px] font-bold">${slot.label.split(' - ')[0]}</span>
           <span class="text-[10px] font-bold mt-1 ${isOpen ? 'text-emerald-700' : 'text-slate-400'}">
-            ${isOpen ? `已開放 (${bookedCount}/3)` : '關閉'}
+            ${isOpen ? `已開放 (${bookedCount}/${MAX_STUDENTS_PER_SLOT})` : '關閉'}
           </span>
         `;
         slotsGrid.appendChild(btn);
@@ -1815,8 +2004,8 @@
       const teacherWeekBookings = [];
 
       Object.keys(bookings).forEach(slotKey => {
-        const [tId, dateStr, slotId] = slotKey.split('_');
-        if (tId === teacher.id && weekDays.includes(dateStr)) {
+        const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+        if (teacherId === teacher.id && weekDays.includes(dateStr)) {
           const slot = TIME_SLOTS.find(s => s.id === slotId);
           (bookings[slotKey] || []).forEach(st => {
             teacherWeekBookings.push({
@@ -1854,7 +2043,7 @@
     }
 
     window.toggleAdminSlot = function(slotKey) {
-      if (!requireLogin('調整外師排班必須先登入帳號！')) return;
+      if (!requireLogin('調整外師排班必須先登入帳號！', () => window.toggleAdminSlot(slotKey))) return;
       const booked = bookings[slotKey] || [];
       const isOpen = availability[slotKey] === true;
 
@@ -1863,43 +2052,65 @@
         return;
       }
 
-      const [tId, dateStr, slotId] = slotKey.split('_');
-      const teacher = teachers.find(t => t.id === tId);
+      const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+      const teacher = teachers.find(t => t.id === teacherId);
       const slot = TIME_SLOTS.find(s => s.id === slotId);
       const actionText = isOpen ? '關閉' : '開放';
 
       requestConfirmedAction(
-        `確定將「${teacher?.name}」於 ${dateStr} (${slot?.label}) 設為【${actionText}】並寫入資料庫嗎？`,
+        `確定將「${teacher?.name || teacherId}」於 ${dateStr} (${slot?.label || slotId}) 設為【${actionText}】並寫入資料庫嗎？`,
         async () => {
-          if (isOpen) {
-            delete availability[slotKey];
-          } else {
-            availability[slotKey] = true;
-          }
-          await saveToDatabase(`${actionText}外師排班：${teacher?.name} ${dateStr} ${slot?.label}`);
+          await saveToDatabase(`${actionText}外師排班：${teacher?.name || teacherId} ${dateStr} ${slot?.label || slotId}`, false, () => {
+            if (isOpen) {
+              if ((bookings[slotKey] || []).length > 0) {
+                showToast('剛才有其他分校預約了此時段，無法關閉！', '⚠️');
+                return false;
+              }
+              delete availability[slotKey];
+            } else {
+              availability[slotKey] = true;
+            }
+            return true;
+          });
         }
       );
     };
 
     window.bulkToggleAdminDay = function(openAll) {
-      if (!requireLogin('批次調整排班必須先登入帳號！')) return;
-      const teacher = teachers.find(t => t.id === activeAdminTeacherId);
+      if (!requireLogin('批次調整排班必須先登入帳號！', () => window.bulkToggleAdminDay(openAll))) return;
+      const teacherId = activeAdminTeacherId;
+      const targetDate = selectedDateStr;
+      const teacher = teachers.find(t => t.id === teacherId);
       if (!teacher) return;
 
+      // 檢查是否有實際可變更的時段
+      let changeableCount = 0;
+      TIME_SLOTS.forEach(slot => {
+        const key = `${teacherId}_${targetDate}_${slot.id}`;
+        if (openAll && availability[key] !== true) changeableCount++;
+        if (!openAll && availability[key] === true && (bookings[key] || []).length === 0) changeableCount++;
+      });
+      if (changeableCount === 0) {
+        showToast(openAll ? '當日所有時段皆已開放！' : '當日沒有可關閉的空白開放時段！', 'ℹ️');
+        return;
+      }
+
       requestConfirmedAction(
-        `確定將「${teacher.name}」在 ${selectedDateStr} 的所有時段批次【${openAll ? '全部開放' : '全部關閉(保留已報名)'}】並寫入資料庫嗎？`,
+        `確定將「${teacher.name}」在 ${targetDate} 的 ${changeableCount} 個時段批次【${openAll ? '全部開放' : '全部關閉(保留已報名)'}】並寫入資料庫嗎？`,
         async () => {
-          TIME_SLOTS.forEach(slot => {
-            const key = `${teacher.id}_${selectedDateStr}_${slot.id}`;
-            if (openAll) {
-              availability[key] = true;
-            } else {
-              if ((bookings[key] || []).length === 0) {
-                delete availability[key];
+          await saveToDatabase(`批次${openAll ? '開放' : '關閉'}整日排班：${teacher.name} (${targetDate})`, false, () => {
+            TIME_SLOTS.forEach(slot => {
+              const key = `${teacherId}_${targetDate}_${slot.id}`;
+              if (openAll) {
+                availability[key] = true;
+              } else {
+                if ((bookings[key] || []).length === 0) {
+                  delete availability[key];
+                }
               }
-            }
+            });
+            return true;
           });
-          await saveToDatabase(`批次${openAll ? '開放' : '關閉'}整日排班：${teacher.name} (${selectedDateStr})`);
         }
       );
     };
@@ -1914,13 +2125,13 @@
           img.onload = function() {
             const minDim = Math.min(img.width, img.height);
             const canvas = document.createElement('canvas');
-            canvas.width = 56;
-            canvas.height = 56;
+            canvas.width = 72;
+            canvas.height = 72;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 56, 56);
-            let dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-            if (dataUrl.length > 1800) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.40);
+            ctx.drawImage(img, (img.width - minDim) / 2, (img.height - minDim) / 2, minDim, minDim, 0, 0, 72, 72);
+            let dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+            if (dataUrl.length > 2400) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.48);
             }
             resolve(dataUrl);
           };
@@ -1931,7 +2142,7 @@
     }
 
     window.openTeacherModal = function() {
-      if (!requireLogin('編輯外師資料必須先登入帳號！')) return;
+      if (!requireLogin('編輯外師資料必須先登入帳號！', () => window.openTeacherModal())) return;
       const currentTeacher = teachers.find(t => t.id === activeAdminTeacherId);
       if (!currentTeacher) return;
 
@@ -1948,7 +2159,8 @@
 
     window.saveTeacherEdit = async function(e) {
       e.preventDefault();
-      const currentTeacher = teachers.find(t => t.id === activeAdminTeacherId);
+      const targetTeacherId = activeAdminTeacherId;
+      const currentTeacher = teachers.find(t => t.id === targetTeacherId);
       if (!currentTeacher) return;
 
       const newName = document.getElementById('edit-teacher-name').value.trim();
@@ -1970,25 +2182,33 @@
       requestConfirmedAction(
         `確定儲存外師「${newName}」的資料${compressedAvatar ? '與新大頭貼照片' : ''}並寫入資料庫嗎？`,
         async () => {
-          currentTeacher.name = newName;
-          currentTeacher.tag = newTag;
-          currentTeacher.bio = newBio;
+          const newAvatarVer = compressedAvatar ? Date.now() : 0;
           if (compressedAvatar) {
-            currentTeacher.avatar = compressedAvatar;
-            currentTeacher.avatarData = compressedAvatar;
-            currentTeacher.hasCustomAvatar = true;
-            currentTeacher.avatarVersion = Date.now();
-            await pushTeacherAvatarToCloud(currentTeacher.id, compressedAvatar);
+            await pushTeacherAvatarToCloud(targetTeacherId, compressedAvatar, newAvatarVer);
           }
-          await saveToDatabase(`編輯外師資料${compressedAvatar ? '(含更新照片)' : ''}：${newName}`);
+          await saveToDatabase(`編輯外師資料${compressedAvatar ? '(含更新照片)' : ''}：${newName}`, false, () => {
+            const liveTeacher = teachers.find(t => t.id === targetTeacherId);
+            if (!liveTeacher) return false;
+            liveTeacher.name = newName;
+            liveTeacher.tag = newTag;
+            liveTeacher.bio = newBio;
+            if (compressedAvatar) {
+              liveTeacher.avatar = compressedAvatar;
+              liveTeacher.avatarData = compressedAvatar;
+              liveTeacher.hasCustomAvatar = true;
+              liveTeacher.avatarVersion = newAvatarVer;
+            }
+            return true;
+          });
         }
       );
     };
 
     window.openAddTeacherModal = function() {
-      if (!requireLogin('新增外師師資必須先登入帳號！')) return;
+      if (!requireLogin('新增外師師資必須先登入帳號！', () => window.openAddTeacherModal())) return;
       document.getElementById('add-teacher-form')?.reset();
       document.getElementById('add-teacher-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-teacher-name')?.focus(), 50);
     };
 
     window.closeAddTeacherModal = function() {
@@ -2006,7 +2226,9 @@
       if (fileInput.files && fileInput.files[0]) {
         try {
           compressedAvatar = await compressImageFile(fileInput.files[0]);
-        } catch (err) {}
+        } catch (err) {
+          showToast('照片讀取失敗，將改用預設頭像建立', '⚠️');
+        }
       }
 
       closeAddTeacherModal();
@@ -2014,41 +2236,65 @@
         `確定新增外師「${name}」並寫入資料庫嗎？`,
         async () => {
           const newId = 't_' + Date.now();
-          const newTeacher = {
-            id: newId,
-            name,
-            tag,
-            bio,
-            avatar: compressedAvatar || `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent(name.slice(0, 2))}`,
-            avatarData: compressedAvatar,
-            hasCustomAvatar: Boolean(compressedAvatar),
-            avatarVersion: compressedAvatar ? Date.now() : 0
-          };
-          teachers.push(newTeacher);
-          activeAdminTeacherId = newId;
+          const avatarVer = compressedAvatar ? Date.now() : 0;
           if (compressedAvatar) {
-            await pushTeacherAvatarToCloud(newId, compressedAvatar);
+            await pushTeacherAvatarToCloud(newId, compressedAvatar, avatarVer);
           }
-          await saveToDatabase(`新增外師師資：${name}`);
+          await saveToDatabase(`新增外師師資：${name}`, false, () => {
+            teachers.push({
+              id: newId,
+              name,
+              tag,
+              bio,
+              avatar: compressedAvatar || `https://placehold.co/150x150/0284c7/ffffff?text=${encodeURIComponent(name.slice(0, 2))}`,
+              avatarData: compressedAvatar,
+              hasCustomAvatar: Boolean(compressedAvatar),
+              avatarVersion: avatarVer
+            });
+            activeAdminTeacherId = newId;
+            return true;
+          });
         }
       );
     };
 
     window.promptDeleteCurrentTeacher = function() {
-      if (!requireLogin('刪除外師必須先登入帳號！')) return;
+      if (!requireLogin('刪除外師必須先登入帳號！', () => window.promptDeleteCurrentTeacher())) return;
       if (teachers.length <= 1) {
         showToast('系統至少需保留一位外師！', '⚠️');
         return;
       }
-      const teacher = teachers.find(t => t.id === activeAdminTeacherId);
+      const targetTeacherId = activeAdminTeacherId;
+      const teacher = teachers.find(t => t.id === targetTeacherId);
       if (!teacher) return;
 
+      // 檢查該外師是否仍有未完成的學生預約
+      const activeBookingsCount = Object.keys(bookings).reduce((acc, k) => {
+        if (parseSlotKey(k).teacherId === targetTeacherId) {
+          return acc + (bookings[k] || []).length;
+        }
+        return acc;
+      }, 0);
+
+      if (activeBookingsCount > 0) {
+        showToast(`外師「${teacher.name}」目前尚有 ${activeBookingsCount} 筆學生預約紀錄，請先完成退選後再刪除！`, '⚠️');
+        return;
+      }
+
       requestConfirmedAction(
-        `確定刪除外師「${teacher.name}」並寫入資料庫嗎？`,
+        `確定刪除外師「${teacher.name}」及其所有空白排班時段並寫入資料庫嗎？`,
         async () => {
-          teachers = teachers.filter(t => t.id !== teacher.id);
-          activeAdminTeacherId = teachers[0].id;
-          await saveToDatabase(`刪除外師師資：${teacher.name}`);
+          await saveToDatabase(`刪除外師師資：${teacher.name}`, false, () => {
+            if (teachers.length <= 1) return false;
+            teachers = teachers.filter(t => t.id !== targetTeacherId);
+            Object.keys(availability).forEach(k => {
+              if (parseSlotKey(k).teacherId === targetTeacherId) {
+                delete availability[k];
+              }
+            });
+            activeAdminTeacherId = teachers[0].id;
+            return true;
+          });
         }
       );
     };
@@ -2066,8 +2312,8 @@
     window.exportBookingsCsv = function() {
       const rows = [['上課日期', '上課時段', '授課外師', '學生中文姓名', '學生英文姓名', '所屬分校', '負責老師']];
       Object.keys(bookings).sort().forEach(slotKey => {
-        const [tId, dateStr, slotId] = slotKey.split('_');
-        const teacher = teachers.find(t => t.id === tId)?.name || tId;
+        const { teacherId, dateStr, slotId } = parseSlotKey(slotKey);
+        const teacher = teachers.find(t => t.id === teacherId)?.name || teacherId;
         const slot = TIME_SLOTS.find(s => s.id === slotId)?.label || slotId;
         (bookings[slotKey] || []).forEach(st => {
           rows.push([dateStr, slot, teacher, st.zhName, st.enName, st.branchName, st.contactTeacher]);
@@ -2165,30 +2411,46 @@
         return;
       }
 
-      authorizedAccounts.push({
-        branch,
-        holder,
-        username,
-        password,
-        createdAt: formatDateIso(new Date()).replace(/-/g, '/'),
-        isSystem: false
+      const ok = await saveToDatabase(`主控核發分校帳號：${branch} ${holder} (${username})`, false, () => {
+        if (authorizedAccounts.some(a => a.username === username)) {
+          showToast('此帳號已在雲端存在！', '⚠️');
+          return false;
+        }
+        authorizedAccounts.push({
+          branch,
+          holder,
+          username,
+          password,
+          createdAt: formatDateIso(new Date()).replace(/-/g, '/'),
+          isSystem: false
+        });
+        return true;
       });
 
-      document.getElementById('new-acc-branch').value = '';
-      document.getElementById('new-acc-holder').value = '';
-      document.getElementById('new-acc-user').value = '';
-      document.getElementById('new-acc-pass').value = '';
-
-      await saveToDatabase(`主控核發分校帳號：${branch} ${holder} (${username})`, true);
-      renderMasterPanelTables();
-      showToast(`已成功核發帳號「${username}」並寫入資料庫`);
+      if (ok) {
+        document.getElementById('new-acc-branch').value = '';
+        document.getElementById('new-acc-holder').value = '';
+        document.getElementById('new-acc-user').value = '';
+        document.getElementById('new-acc-pass').value = '';
+        renderMasterPanelTables();
+      }
     };
 
-    window.revokeAccount = async function(username) {
-      authorizedAccounts = authorizedAccounts.filter(a => a.username !== username);
-      await saveToDatabase(`主控撤銷分校帳號：${username}`, true);
-      renderMasterPanelTables();
-      showToast(`已撤銷帳號「${username}」`);
+    window.revokeAccount = function(username) {
+      requestConfirmedAction(
+        `確定撤銷分校編輯帳號「${username}」並同步寫入資料庫嗎？`,
+        async () => {
+          await saveToDatabase(`主控撤銷分校帳號：${username}`, false, () => {
+            authorizedAccounts = authorizedAccounts.filter(a => a.isSystem || a.username !== username);
+            return true;
+          });
+          if (currentEditor && currentEditor.username === username) {
+            window.logoutEditor();
+          }
+          renderMasterPanelTables();
+        },
+        true
+      );
     };
 
     window.downloadFullBackupJson = function() {
@@ -2196,7 +2458,7 @@
         exportedAt: new Date().toISOString(),
         teachers: teachers.map(t => ({
           ...t,
-          avatar: avatarMemoryCache[t.id] || t.avatar
+          avatar: getCachedAvatarUrl(t.id) || t.avatar
         })),
         availability,
         bookings,
@@ -2220,27 +2482,34 @@
       reader.onload = async function(ev) {
         try {
           const parsed = JSON.parse(ev.target.result);
-          if (!parsed || !Array.isArray(parsed.teachers)) {
+          if (!parsed || !Array.isArray(parsed.teachers) || parsed.teachers.length === 0) {
             showToast('備份檔案格式不正確', '❌');
             return;
           }
-          teachers = parsed.teachers;
-          teachers.forEach(t => {
-            if (t.avatar && t.avatar.startsWith('data:image')) {
-              saveAvatarLocalCache(t.id, t.avatar);
+          await saveToDatabase('從完整備份檔還原系統資料', false, () => {
+            teachers = parsed.teachers;
+            teachers.forEach(t => {
+              if (t.avatar && t.avatar.startsWith('data:image')) {
+                saveAvatarLocalCache(t.id, t.avatar, t.avatarVersion || Date.now());
+              }
+            });
+            availability = parsed.availability || {};
+            bookings = parsed.bookings || {};
+            if (Array.isArray(parsed.authorizedAccounts) && parsed.authorizedAccounts.length > 0) {
+              authorizedAccounts = parsed.authorizedAccounts;
             }
+            if (Array.isArray(parsed.auditLogs)) {
+              auditLogs = parsed.auditLogs;
+            }
+            activeAdminTeacherId = teachers[0]?.id || 't_elite01';
+            return true;
           });
-          availability = parsed.availability || {};
-          bookings = parsed.bookings || {};
-          if (Array.isArray(parsed.authorizedAccounts)) authorizedAccounts = parsed.authorizedAccounts;
-          if (Array.isArray(parsed.auditLogs)) auditLogs = parsed.auditLogs;
-          activeAdminTeacherId = teachers[0]?.id || 't_elite01';
-
-          await saveToDatabase('從完整備份檔還原系統資料', true);
           renderMasterPanelTables();
           showToast('系統備份還原並同步資料庫成功！');
         } catch (err) {
           showToast('讀取備份檔失敗', '❌');
+        } finally {
+          e.target.value = '';
         }
       };
       reader.readAsText(file);
@@ -2262,7 +2531,7 @@
       showToast('已下載帳號操作稽核紀錄');
     };
 
-    // ==================== 15. 全畫面刷新與啟動 ====================
+    // ==================== 15. 全畫面刷新、鍵盤輔助與啟動 ====================
     function refreshAllUI() {
       renderCalendarHeaderAndTabs();
       renderStudentTeacherFilter();
@@ -2270,7 +2539,32 @@
       renderManageBookings();
       renderAdminScheduleMatrix();
       renderStatsView();
+      if (!document.getElementById('master-unlocked-content').classList.contains('hidden')) {
+        renderMasterPanelTables();
+      }
     }
+
+    // 鍵盤 Escape 快速關閉彈窗與清除錯誤提示
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeConfirmModal();
+        closeLoginModal();
+        closeBookingModal();
+        closeTeacherModal();
+        closeAddTeacherModal();
+        closeMasterModal();
+      }
+    });
+
+    document.getElementById('login-username')?.addEventListener('input', () => {
+      document.getElementById('login-error-msg').classList.add('hidden');
+    });
+    document.getElementById('login-password')?.addEventListener('input', () => {
+      document.getElementById('login-error-msg').classList.add('hidden');
+    });
+    document.getElementById('master-pwd-input')?.addEventListener('input', () => {
+      document.getElementById('master-pwd-err').classList.add('hidden');
+    });
 
     window.onload = async function() {
       loadAvatarLocalCaches();
@@ -2283,14 +2577,14 @@
 
       // 背景每 6 秒自動向資料庫同步最新狀態
       setInterval(() => {
-        if (!document.hidden && !isSyncBusy) {
+        if (!document.hidden && !isSyncBusy && !isSavingToDb) {
           loadFromDatabase(false);
         }
       }, 6000);
 
       // 切換分頁或解鎖手機瞬間立即同步
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && !isSyncBusy) {
+        if (document.visibilityState === 'visible' && !isSyncBusy && !isSavingToDb) {
           loadFromDatabase(false);
         }
       });
