@@ -2,14 +2,16 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>精英國際教育 · 外師口說課媒合平台</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>精英國際教育 | 外師口說課媒合平台</title>
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap');
     body {
-      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #f1f5f9;
       color: #0f172a;
       -webkit-tap-highlight-color: transparent;
@@ -24,6 +26,7 @@
   <!-- 頂部導覽列（無企業 LOGO，公司名稱：精英國際教育） -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- 左側標題與資料庫即時狀態 -->
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-base sm:text-lg font-black tracking-tight text-slate-800">
           精英國際教育 · 外師口說課媒合平台
@@ -35,6 +38,7 @@
         </button>
       </div>
 
+      <!-- 右側帳號狀態與主控後台 -->
       <div class="flex items-center gap-2">
         <div id="auth-status-box" class="flex items-center gap-1.5">
           <button onclick="openLoginModal()"
@@ -74,18 +78,18 @@
     </div>
   </header>
 
-  <!-- 資料庫尚未建表 / 連線異常提示條 -->
+  <!-- 資料庫尚未初始化 / 權限異常提示條 -->
   <div id="db-error-banner" class="hidden bg-amber-600 text-white px-4 py-2.5 text-xs sm:text-sm font-medium">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
-        <i class="fa-solid fa-database text-amber-200"></i>
-        <span id="db-error-msg">資料庫尚未初始化，請先執行一次建表 SQL。</span>
+        <i class="fa-solid fa-triangle-exclamation text-amber-200"></i>
+        <span id="db-error-msg">資料庫讀取異常，請先執行 Supabase 建表與權限修復 SQL。</span>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="openSqlSetupModal()" class="px-3 py-1 bg-white hover:bg-amber-50 text-slate-900 rounded font-black text-xs shadow-xs">
-          <i class="fa-solid fa-code mr-1"></i>取得建表 SQL（一鍵複製）
+        <button onclick="openSqlSetupModal('init')" class="px-3 py-1 bg-white hover:bg-amber-50 text-slate-900 rounded-lg font-black text-xs shadow-sm">
+          <i class="fa-solid fa-code mr-1"></i>取得建表 / 權限修復 SQL
         </button>
-        <button onclick="manualRefreshFromSupabase()" class="px-2.5 py-1 bg-amber-800 hover:bg-amber-900 text-white rounded font-bold text-xs">
+        <button onclick="manualRefreshFromSupabase()" class="px-2.5 py-1 bg-amber-800 hover:bg-amber-900 text-white rounded-lg font-bold text-xs">
           重新偵測連線
         </button>
       </div>
@@ -96,7 +100,7 @@
   <div id="archive-window-banner" class="hidden bg-indigo-600 text-white px-4 py-2 text-xs font-bold">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
       <span><i class="fa-solid fa-box-archive mr-1.5"></i>目前檢視日期早於近兩週即時視窗（14 天前），歷史完整報名明細請至「出席統計與下載」匯出 CSV 查閱。</span>
-      <button onclick="jumpToTodayWeek()" class="px-2.5 py-1 bg-white text-indigo-700 rounded text-xs font-black">回到本週</button>
+      <button onclick="jumpToTodayWeek()" class="px-2.5 py-1 bg-white text-indigo-700 rounded-lg text-xs font-black">回到本週</button>
     </div>
   </div>
 
@@ -330,17 +334,17 @@
   </main>
 
   <!-- 彈窗 1：編輯者登入視窗 -->
-  <div id="login-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+  <div id="login-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-lg font-black text-slate-800"><i class="fa-solid fa-user-check text-sky-600 mr-2"></i>分校編輯者登入</h3>
         <button onclick="closeLoginModal()" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-xs text-slate-500">請輸入由主控後台核發的分校帳號與密碼，登入後即可進行預約、退選與排班異動。</p>
+      <p class="text-xs text-slate-500">請輸入由主控後台核發的分校帳號與密碼；若為首次啟用，亦可先以管理員帳號 <code class="bg-slate-100 px-1 rounded font-bold text-slate-700">admin</code> 搭配主控密碼登入。</p>
       <div class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">帳號</label>
-          <input type="text" id="login-username" onkeydown="if(event.key==='Enter') document.getElementById('login-password').focus()"
+          <input type="text" id="login-username" onkeydown="if(event.key==='Enter'){ const p=document.getElementById('login-password'); if(!p.value.trim()){p.focus();}else{submitLogin();} }"
             placeholder="請輸入分校帳號" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
@@ -357,7 +361,7 @@
   </div>
 
   <!-- 彈窗 2：學生報名填表視窗 -->
-  <div id="booking-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+  <div id="booking-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-lg font-black text-slate-800">登記學生口說課預約</h3>
@@ -371,8 +375,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">學生中文姓名 <span class="text-rose-500">*</span></label>
-          <input type="text" id="booking-zh-name" onkeydown="if(event.key==='Enter') document.getElementById('booking-en-name').focus()"
-            placeholder="例如：王小明" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input type="text" id="booking-zh-name" placeholder="例如：王小明" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">學生英文名字 (English Name)</label>
@@ -388,7 +391,7 @@
   </div>
 
   <!-- 彈窗 3：新增 / 編輯外師與大頭貼上傳視窗 -->
-  <div id="teacher-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+  <div id="teacher-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 id="teacher-modal-title" class="text-lg font-black text-slate-800">新增外籍老師</h3>
@@ -398,7 +401,7 @@
       <div class="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
         <img id="teacher-avatar-preview" src="" alt="外師頭像預覽" class="w-16 h-16 rounded-full object-cover border-2 border-white shadow bg-slate-200" />
         <div class="flex-1 space-y-1.5">
-          <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shadow-xs">
+          <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shadow-sm">
             <i class="fa-solid fa-camera text-sky-600"></i>
             <span>選擇並上傳外師照片</span>
             <input type="file" id="teacher-avatar-input" accept="image/*" onchange="handleTeacherPhotoSelect(event)" class="hidden" />
@@ -425,14 +428,14 @@
         </button>
         <div class="flex items-center gap-2 ml-auto">
           <button onclick="closeTeacherModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600">取消</button>
-          <button onclick="prepareSaveTeacher()" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">儲存外師資料</button>
+          <button id="save-teacher-btn" onclick="prepareSaveTeacher()" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">儲存外師資料</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 彈窗 4：二次確認寫入資料庫審核視窗 -->
-  <div id="confirm-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+  <!-- 彈窗 4：二次確認寫入資料庫審核視窗（最高操作層級 z-[70]，確保浮於主控後台上方） -->
+  <div id="confirm-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[70] hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 border-2 border-sky-500">
       <div class="flex items-center gap-2.5 text-sky-700">
         <div class="w-9 h-9 rounded-full bg-sky-100 flex items-center justify-center text-base">
@@ -456,7 +459,7 @@
   </div>
 
   <!-- 彈窗 5：主控後台（密碼 elite28371657，關閉時自動重新上鎖） -->
-  <div id="master-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+  <div id="master-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto space-y-5">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
         <h3 class="text-lg font-black text-slate-800"><i class="fa-solid fa-shield-halved text-indigo-600 mr-2"></i>精英國際教育 · 系統主控後台</h3>
@@ -479,7 +482,7 @@
       <!-- 主控已解鎖內容區 -->
       <div id="master-unlocked-box" class="hidden space-y-5">
 
-        <!-- 區塊 A：Supabase 資料庫狀態與備份/還原 -->
+        <!-- 區塊 A：Supabase 資料庫狀態、權限實測與備份/還原 -->
         <div class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -487,8 +490,11 @@
               <p class="text-xs text-emerald-800">專案網址：https://sgaefvtougasbqwmbgua.supabase.co（全分校自動連線）</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button onclick="openSqlSetupModal()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
-                <i class="fa-solid fa-database mr-1"></i>檢視建表 SQL
+              <button onclick="runDbSelfCheck()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
+                <i class="fa-solid fa-stethoscope mr-1"></i>檢測讀寫權限
+              </button>
+              <button onclick="openSqlSetupModal('init')" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
+                <i class="fa-solid fa-database mr-1"></i>建表 / RLS 修復 SQL
               </button>
               <button onclick="exportFullBackupJson()" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">
                 <i class="fa-solid fa-file-export mr-1"></i>下載完整備份 (.json)
@@ -499,11 +505,15 @@
               </label>
             </div>
           </div>
+          <div id="db-selftest-result" class="hidden text-xs rounded-xl p-2.5 border font-medium whitespace-pre-line"></div>
         </div>
 
-        <!-- 區塊 B：核發分校編輯者帳號 -->
+        <!-- 區塊 B：核發 / 修改分校編輯者帳號 -->
         <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
-          <h4 class="text-sm font-black text-slate-800">核發分校編輯者帳號</h4>
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <h4 class="text-sm font-black text-slate-800">核發 / 修改分校編輯者帳號</h4>
+            <span class="text-[11px] text-slate-500">輸入相同登入帳號即可更新該分校密碼</span>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <select id="new-acc-branch" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"></select>
             <input type="text" id="new-acc-name" placeholder="使用者姓名（如：王老師）" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -555,8 +565,8 @@
     </div>
   </div>
 
-  <!-- 彈窗 6：Supabase 首次啟用建表 SQL 精靈（解決 PGRST205 找不到資料表） -->
-  <div id="sql-setup-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+  <!-- 彈窗 6：Supabase 首次啟用建表與 RLS 權限修復 SQL 精靈（z-[60] 浮於主控後台上方） -->
+  <div id="sql-setup-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[60] hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto space-y-4 border-2 border-amber-400">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
         <div class="flex items-center gap-2">
@@ -564,25 +574,25 @@
             <i class="fa-solid fa-database"></i>
           </span>
           <div>
-            <h3 class="text-base sm:text-lg font-black text-slate-800">Supabase 資料庫首次建表初始化</h3>
-            <p class="text-xs text-slate-500">您的 Supabase 專案已連線，但尚未建立 5 張資料表（PGRST205），執行一次即可永久啟用</p>
+            <h3 id="sql-setup-title" class="text-base sm:text-lg font-black text-slate-800">Supabase 資料庫建表與 RLS 權限修復</h3>
+            <p id="sql-setup-subtitle" class="text-xs text-slate-500">執行一次即可建立 5 張資料表並解除 RLS 寫入阻擋（可重複執行、不會刪除既有資料）</p>
           </div>
         </div>
         <button onclick="closeSqlSetupModal()" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <ol class="text-xs sm:text-sm text-slate-700 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 list-decimal list-inside font-medium">
-        <li>點擊下方 <strong>「一鍵複製完整建表 SQL」</strong> 按鈕。</li>
+        <li>點擊下方 <strong>「一鍵複製完整修復 SQL」</strong> 按鈕。</li>
         <li>開啟您的 Supabase SQL Editor：<a href="https://supabase.com/dashboard/project/sgaefvtougasbqwmbgua/sql/new" target="_blank" rel="noopener" class="text-sky-600 underline font-bold">點此開啟 SQL Editor <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a></li>
-        <li>將語法貼上編輯區並點擊右下角綠色 <strong>Run</strong> 按鈕（顯示 <code class="bg-emerald-100 text-emerald-800 px-1 rounded">Success</code> 即完成）。</li>
-        <li>回到本網頁點擊 <strong>「我已執行完畢，立即連線」</strong>。</li>
+        <li>將語法完整貼上編輯區並點擊右下角綠色 <strong>Run</strong> 按鈕（顯示 <code class="bg-emerald-100 text-emerald-800 px-1 rounded">Success</code> 即完成）。</li>
+        <li>回到本網頁點擊 <strong>「我已執行完畢，立即檢測讀寫」</strong>。</li>
       </ol>
 
       <div class="space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-600">完整初始化 SQL 語法（含 5 張資料表、權限開放、照片儲存桶與快取重載）：</span>
-          <button onclick="copyInitSqlToClipboard()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs">
-            <i class="fa-solid fa-copy mr-1"></i>一鍵複製完整建表 SQL
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-600">完整初始化與 RLS 權限修復 SQL（已隔離儲存桶容錯，絕不回滾）：</span>
+          <button onclick="copyInitSqlToClipboard()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm flex-shrink-0">
+            <i class="fa-solid fa-copy mr-1"></i>一鍵複製完整修復 SQL
           </button>
         </div>
         <textarea id="init-sql-textarea" readonly rows="10"
@@ -592,14 +602,14 @@
       <div class="flex flex-wrap justify-end gap-2 pt-1">
         <button onclick="closeSqlSetupModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600">稍後設定</button>
         <button onclick="finishSqlSetupAndReconnect()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">
-          <i class="fa-solid fa-rotate mr-1"></i>我已執行完畢，立即連線
+          <i class="fa-solid fa-rotate mr-1"></i>我已執行完畢，立即檢測讀寫
         </button>
       </div>
     </div>
   </div>
 
-  <!-- 底部浮動提示 Toast -->
-  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2.5">
+  <!-- 底部浮動提示 Toast（最高提示層級 z-[80]） -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-[80] hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2.5">
     <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
     <span id="toast-text">操作成功</span>
   </div>
@@ -612,7 +622,9 @@
     // =========================================================
     const SUPABASE_URL = 'https://sgaefvtougasbqwmbgua.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_E71l-EdQaau5AQo9faRDPQ_1tq5PktL';
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
 
     const MASTER_PASSWORD = 'elite28371657';
     const LOCAL_CACHE_KEY = 'elite_edu_supabase_read_cache_v1';
@@ -624,47 +636,11 @@
       '金山', '鶯歌', '凱文', '竹圍', '海山', '蘆洲', '龜山', '總部行政'
     ];
 
-    function buildTimeSlots() {
-      const list = [];
-      let mins = 13 * 60;
-      const end = 20 * 60 + 30;
-      while (mins < end) {
-        const h1 = String(Math.floor(mins / 60)).padStart(2, '0');
-        const m1 = String(mins % 60).padStart(2, '0');
-        const next = mins + 30;
-        const h2 = String(Math.floor(next / 60)).padStart(2, '0');
-        const m2 = String(next % 60).padStart(2, '0');
-        list.push(`${h1}:${m1} - ${h2}:${m2}`);
-        mins = next;
-      }
-      return list;
-    }
-    const TIME_SLOTS = buildTimeSlots();
+    // 完整 Supabase 建表與 RLS 權限修復 SQL（儲存桶隔離容錯，絕不影響 5 張表解鎖）
+    const INIT_SUPABASE_SQL = `-- 精英國際教育：Supabase 資料庫完整初始化與 RLS 權限修復 SQL
+-- （可重複安全執行，絕不會清除既有資料）
 
-    // =========================================================
-    // 2. 全域記憶體狀態
-    // =========================================================
-    let teachers = [];
-    let slotsMap = {};
-    let bookingsList = [];
-    let accountsList = [];
-    let auditLogsList = [];
-
-    let currentUser = null;
-    let pendingAfterLoginFn = null;
-    let currentView = 'student';
-    let selectedDateStr = getInitialWeekdayStr();
-    let hasAlignedInitialDate = false;
-
-    let activeBookingSlotKey = null;
-    let editingTeacherId = null;
-    let pendingAvatarBlob = null;
-    let pendingAvatarDataUrl = null;
-    let pendingConfirmAction = null;
-    let isWritingDb = false;
-    let hasAutoPromptedSqlSetup = false;
-
-    const INIT_SUPABASE_SQL = `-- 精英國際教育：Supabase 資料庫完整初始化 SQL
+-- 1. 建立 5 張核心資料表
 CREATE TABLE IF NOT EXISTS public.teachers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -713,69 +689,94 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- 2. 徹底解除 5 張資料表 RLS 寫入阻擋，並預建寬鬆讀寫政策（根治 42501 錯誤）
 ALTER TABLE public.teachers DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.slots DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bookings DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.accounts DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs DISABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "allow_all_teachers" ON public.teachers;
+CREATE POLICY "allow_all_teachers" ON public.teachers FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_all_slots" ON public.slots;
+CREATE POLICY "allow_all_slots" ON public.slots FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_all_bookings" ON public.bookings;
+CREATE POLICY "allow_all_bookings" ON public.bookings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_all_accounts" ON public.accounts;
+CREATE POLICY "allow_all_accounts" ON public.accounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_all_audit_logs" ON public.audit_logs;
+CREATE POLICY "allow_all_audit_logs" ON public.audit_logs FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.teachers, public.slots, public.bookings, public.accounts, public.audit_logs TO anon, authenticated;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('teacher-avatars', 'teacher-avatars', true)
-ON CONFLICT (id) DO NOTHING;
+-- 3. 獨立容錯建立外師照片公開儲存桶（即使權限受限也絕不影響上方資料表權限）
+DO $$
+BEGIN
+  INSERT INTO storage.buckets (id, name, public)
+  VALUES ('teacher-avatars', 'teacher-avatars', true)
+  ON CONFLICT (id) DO UPDATE SET public = true;
 
-DROP POLICY IF EXISTS "Public Access Avatars" ON storage.objects;
-CREATE POLICY "Public Access Avatars"
-ON storage.objects FOR ALL
-USING (bucket_id = 'teacher-avatars')
-WITH CHECK (bucket_id = 'teacher-avatars');
+  DROP POLICY IF EXISTS "Public Access Avatars" ON storage.objects;
+  CREATE POLICY "Public Access Avatars"
+  ON storage.objects FOR ALL TO anon, authenticated
+  USING (bucket_id = 'teacher-avatars')
+  WITH CHECK (bucket_id = 'teacher-avatars');
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'Storage policy skipped (avatars will automatically use DB storage): %', SQLERRM;
+END $$;
 
--- 立即通知 API 重新載入資料表結構快取（解決 PGRST205）
+-- 4. 立即通知 API 重新載入資料表結構與權限快取
 NOTIFY pgrst, 'reload schema';`;
 
-    window.openSqlSetupModal = () => {
-      const ta = document.getElementById('init-sql-textarea');
-      if (ta) ta.value = INIT_SUPABASE_SQL;
-      const m = document.getElementById('sql-setup-modal');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-    };
-
-    window.closeSqlSetupModal = () => {
-      const m = document.getElementById('sql-setup-modal');
-      m.classList.add('hidden');
-      m.classList.remove('flex');
-    };
-
-    window.copyInitSqlToClipboard = () => {
-      const ta = document.getElementById('init-sql-textarea');
-      if (!ta) return;
-      ta.value = INIT_SUPABASE_SQL;
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, ta.value.length);
-      try {
-        const ok = document.execCommand('copy');
-        if (ok) {
-          showToast('已複製建表 SQL！請前往 Supabase SQL Editor 貼上並按 Run');
-        } else {
-          showToast('請手動按 Ctrl+C 複製上方黑色框內 SQL 語法', true);
-        }
-      } catch (_) {
-        showToast('請手動按 Ctrl+C 複製上方黑色框內 SQL 語法', true);
+    // 建立每日 13:00 - 20:30 每 30 分鐘一節的時段清單
+    function buildTimeSlots() {
+      const list = [];
+      let mins = 13 * 60;
+      const end = 20 * 60 + 30;
+      while (mins < end) {
+        const h1 = String(Math.floor(mins / 60)).padStart(2, '0');
+        const m1 = String(mins % 60).padStart(2, '0');
+        const next = mins + 30;
+        const h2 = String(Math.floor(next / 60)).padStart(2, '0');
+        const m2 = String(next % 60).padStart(2, '0');
+        list.push(`${h1}:${m1} - ${h2}:${m2}`);
+        mins = next;
       }
-    };
-
-    window.finishSqlSetupAndReconnect = async () => {
-      closeSqlSetupModal();
-      await loadFromSupabase(true);
-    };
+      return list;
+    }
+    const TIME_SLOTS = buildTimeSlots();
 
     // =========================================================
-    // 3. 本地端驅動：唯讀快取與已下載資訊記錄
+    // 2. 全域記憶體狀態
+    // =========================================================
+    let teachers = [];
+    let slotsMap = {};
+    let bookingsList = [];
+    let accountsList = [];
+    let auditLogsList = [];
+
+    let currentUser = null;
+    let pendingAfterLoginFn = null;
+    let currentView = 'student';
+    let selectedDateStr = getInitialWeekdayStr();
+    let hasAlignedInitialDate = false;
+    let hasShownInitWizard = false;
+
+    let activeBookingSlotKey = null;
+    let editingTeacherId = null;
+    let pendingAvatarBlob = null;
+    let pendingAvatarDataUrl = null;
+    let pendingConfirmAction = null;
+    let isWritingDb = false;
+
+    // =========================================================
+    // 3. 本地端驅動：唯讀加速快取與已下載檔案記錄
     // =========================================================
     function loadLocalReadCache() {
       try {
@@ -816,7 +817,7 @@ NOTIFY pgrst, 'reload schema';`;
       try {
         localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(payload));
         updateLocalCacheStatusText(nowStr);
-      } catch (e) {
+      } catch (_) {
         try {
           const lightTeachers = teachers.map(t => ({
             ...t,
@@ -880,15 +881,18 @@ NOTIFY pgrst, 'reload schema';`;
     }
 
     window.clearLocalCacheAndLogs = () => {
-      localStorage.removeItem(LOCAL_CACHE_KEY);
-      localStorage.removeItem(LOCAL_DOWNLOAD_LOG_KEY);
-      document.getElementById('local-cache-status-text').textContent = '本地端快取與下載記錄已清空（雲端資料庫不受影響）';
+      try {
+        localStorage.removeItem(LOCAL_CACHE_KEY);
+        localStorage.removeItem(LOCAL_DOWNLOAD_LOG_KEY);
+      } catch (_) {}
+      const el = document.getElementById('local-cache-status-text');
+      if (el) el.textContent = '本地端快取與下載記錄已清空（雲端資料庫不受影響）';
       renderLocalDownloadLogs();
       showToast('已清除本機快取與下載記錄');
     };
 
     // =========================================================
-    // 4. 日期與工具函式
+    // 4. 日期與安全跳脫工具函式
     // =========================================================
     function formatDateLocal(d) {
       const y = d.getFullYear();
@@ -955,6 +959,10 @@ NOTIFY pgrst, 'reload schema';`;
         .replace(/'/g, '&#39;');
     }
 
+    function escapeJsAttr(str) {
+      return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    }
+
     function getDefaultAvatar(name) {
       const initials = encodeURIComponent((name || 'T').slice(0, 2).toUpperCase());
       return `https://ui-avatars.com/api/?name=${initials}&background=0284c7&color=fff&size=160&bold=true`;
@@ -970,7 +978,7 @@ NOTIFY pgrst, 'reload schema';`;
         : 'fa-solid fa-circle-check text-emerald-400';
       box.classList.remove('hidden');
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
     }
 
     function setDbStatus(state, text) {
@@ -1009,7 +1017,118 @@ NOTIFY pgrst, 'reload schema';`;
     }
 
     // =========================================================
-    // 5. 讀取 Supabase 資料庫（前 14 天至未來）並更新本機快取
+    // 5. SQL 初始化 / RLS 修復精靈與讀寫權限自我檢測
+    // =========================================================
+    window.openSqlSetupModal = (reasonMode = 'init') => {
+      const ta = document.getElementById('init-sql-textarea');
+      if (ta) ta.value = INIT_SUPABASE_SQL;
+      const titleEl = document.getElementById('sql-setup-title');
+      const subEl = document.getElementById('sql-setup-subtitle');
+      if (reasonMode === 'rls') {
+        titleEl.textContent = '修復 Supabase RLS 權限阻擋（42501）';
+        subEl.textContent = '偵測到資料表目前被 RLS 權限鎖定而無法寫入，請複製下方 SQL 至 Supabase 執行一次即可立即解鎖！';
+      } else {
+        titleEl.textContent = 'Supabase 資料庫建表與 RLS 權限修復';
+        subEl.textContent = '執行一次即可建立 5 張資料表並解除 RLS 寫入阻擋（可重複執行、不會刪除既有資料）';
+      }
+      const m = document.getElementById('sql-setup-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    };
+
+    window.closeSqlSetupModal = () => {
+      const m = document.getElementById('sql-setup-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    };
+
+    window.copyInitSqlToClipboard = () => {
+      const ta = document.getElementById('init-sql-textarea');
+      if (!ta) return;
+      ta.value = INIT_SUPABASE_SQL;
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      try {
+        const ok = document.execCommand('copy');
+        if (ok) {
+          showToast('已複製修復 SQL！請前往 Supabase SQL Editor 貼上並按 Run');
+        } else {
+          showToast('請手動按 Ctrl+C 複製上方黑色框內 SQL 語法', true);
+        }
+      } catch (_) {
+        showToast('請手動按 Ctrl+C 複製上方黑色框內 SQL 語法', true);
+      }
+    };
+
+    window.runDbSelfCheck = async () => {
+      const box = document.getElementById('db-selftest-result');
+      const showBox = (ok, text) => {
+        if (!box) return;
+        box.className = ok
+          ? 'text-xs rounded-xl p-2.5 border font-medium whitespace-pre-line bg-emerald-100/80 border-emerald-300 text-emerald-900'
+          : 'text-xs rounded-xl p-2.5 border font-medium whitespace-pre-line bg-rose-50 border-rose-300 text-rose-800';
+        box.textContent = text;
+        box.classList.remove('hidden');
+      };
+
+      showBox(true, '正在進行 5 張資料表讀取與 accounts 寫入權限實測...');
+      const tables = ['teachers', 'slots', 'bookings', 'accounts', 'audit_logs'];
+      const results = [];
+      let hasRlsError = false;
+      let hasError = false;
+
+      for (const tbl of tables) {
+        const { error } = await supabase.from(tbl).select('*', { count: 'exact', head: true });
+        if (error) {
+          hasError = true;
+          results.push(`✗ 讀取 ${tbl} 失敗：${error.message}`);
+        } else {
+          results.push(`✓ 讀取 ${tbl} 正常`);
+        }
+      }
+
+      // 實測 accounts 寫入與刪除（測試完立即清理測試列）
+      const probeUser = `__selftest_${Date.now()}__`;
+      const { error: writeErr } = await supabase.from('accounts').upsert([{
+        username: probeUser,
+        password: 'ok',
+        branch: '總部行政',
+        display_name: '權限檢測'
+      }], { onConflict: 'username' });
+
+      if (writeErr) {
+        hasError = true;
+        const msg = String(writeErr.message || '');
+        if (writeErr.code === '42501' || msg.toLowerCase().includes('row-level security') || msg.toLowerCase().includes('permission denied')) {
+          hasRlsError = true;
+        }
+        results.push(`✗ 寫入 accounts 失敗：${msg}`);
+      } else {
+        await supabase.from('accounts').delete().eq('username', probeUser);
+        results.push('✓ 寫入與刪除 accounts（分校帳號）權限完全正常！');
+      }
+
+      showBox(!hasError, results.join('\n'));
+      if (!hasError) {
+        showToast('檢測全部通過！現在可正常建立分校帳號、排班與預約');
+      } else if (hasRlsError) {
+        showToast('偵測到 RLS 權限阻擋，請執行修復 SQL', true);
+        openSqlSetupModal('rls');
+      } else {
+        showToast('資料庫尚有項目未通過檢測，請查看檢測結果', true);
+      }
+      return !hasError;
+    };
+
+    window.finishSqlSetupAndReconnect = async () => {
+      closeSqlSetupModal();
+      await loadFromSupabase(false);
+      await runDbSelfCheck();
+    };
+
+    // =========================================================
+    // 6. 讀取 Supabase 資料庫（前 14 天至未來）並更新本機快取
     // =========================================================
     async function loadFromSupabase(showToastOnDone = false) {
       if (isWritingDb) return;
@@ -1026,7 +1145,31 @@ NOTIFY pgrst, 'reload schema';`;
         ]);
 
         const firstErr = tRes.error || sRes.error || bRes.error || aRes.error || logRes.error;
-        if (firstErr) throw firstErr;
+        if (firstErr) {
+          const code = String(firstErr.code || '');
+          const msg = String(firstErr.message || '');
+          const isMissingTable =
+            code === 'PGRST205' ||
+            code === '42P01' ||
+            msg.includes('Could not find the table') ||
+            msg.includes('schema cache') ||
+            msg.includes('does not exist');
+
+          if (isMissingTable) {
+            setDbStatus('err', '尚未初始化資料表');
+            const banner = document.getElementById('db-error-banner');
+            const msgEl = document.getElementById('db-error-msg');
+            msgEl.textContent = 'Supabase 連線成功，但尚未建立 5 張資料表。請點右側按鈕複製建表 SQL 至 SQL Editor 執行一次即可啟用。';
+            banner.classList.remove('hidden');
+            if (!hasShownInitWizard) {
+              hasShownInitWizard = true;
+              openSqlSetupModal('init');
+            }
+            refreshAllViews();
+            return;
+          }
+          throw firstErr;
+        }
 
         document.getElementById('db-error-banner').classList.add('hidden');
 
@@ -1055,42 +1198,27 @@ NOTIFY pgrst, 'reload schema';`;
         refreshAllViews();
         if (showToastOnDone) showToast('已從 Supabase 同步最新資料並更新本機快取');
       } catch (err) {
-        const msgStr = String(err?.message || '');
-        const isMissingTable =
-          err?.code === 'PGRST205' ||
-          msgStr.includes('Could not find the table') ||
-          msgStr.includes('does not exist');
-
-        // 使用 warn 記錄待初始化狀態，避免觸發瀏覽器未預期嚴重錯誤提示
-        console.warn('Supabase 狀態提示:', err);
-
-        setDbStatus('err', isMissingTable ? '待執行首次建表 SQL' : '資料庫連線異常');
+        console.warn('Supabase 讀取提醒:', err?.message || err);
+        setDbStatus('err', '資料庫連線異常');
         const banner = document.getElementById('db-error-banner');
         const msgEl = document.getElementById('db-error-msg');
-        msgEl.textContent = isMissingTable
-          ? '尚未在 Supabase 建立資料表（PGRST205）：請點擊右側「取得建表 SQL」貼到 Supabase SQL Editor 執行一次即可啟用！'
-          : `資料庫讀取異常（${msgStr || '請確認已在 Supabase SQL Editor 執行建表語法'}）`;
+        msgEl.textContent = `資料庫讀取異常（${err?.message || '請確認網路連線或已執行建表 SQL'}）`;
         banner.classList.remove('hidden');
-
-        if (isMissingTable && !hasAutoPromptedSqlSetup) {
-          hasAutoPromptedSqlSetup = true;
-          openSqlSetupModal();
-        }
       }
     }
 
     window.manualRefreshFromSupabase = () => loadFromSupabase(true);
 
-    function initSupabaseRealtimeAndPolling() {
-      const isEmbeddedPreview = (() => {
-        try {
-          return window.self !== window.top;
-        } catch (e) {
-          return true;
-        }
-      })();
+    // 跨裝置自動同步（在預覽 iframe 沙盒環境安全避開 WebSocket SecurityError，改用穩定 HTTPS REST 輪詢）
+    function initCrossDeviceSync() {
+      let isEmbeddedFrame = false;
+      try {
+        isEmbeddedFrame = (window.self !== window.top);
+      } catch (_) {
+        isEmbeddedFrame = true;
+      }
 
-      if (!isEmbeddedPreview && typeof WebSocket !== 'undefined') {
+      if (!isEmbeddedFrame && typeof WebSocket !== 'undefined') {
         try {
           supabase
             .channel('elitetalk-db-changes')
@@ -1098,8 +1226,8 @@ NOTIFY pgrst, 'reload schema';`;
               if (!isWritingDb) loadFromSupabase(false);
             })
             .subscribe();
-        } catch (err) {
-          console.warn('Realtime WebSocket 略過，改採 HTTPS 輪詢同步:', err);
+        } catch (e) {
+          console.warn('即時頻道切換為定期 HTTPS 同步:', e);
         }
       }
 
@@ -1107,11 +1235,11 @@ NOTIFY pgrst, 'reload schema';`;
         if (document.visibilityState === 'visible' && !isWritingDb) {
           loadFromSupabase(false);
         }
-      }, 10000);
+      }, 12000);
     }
 
     // =========================================================
-    // 6. 帳號登入驗證（支援重整保留、登入後自動接續操作）
+    // 7. 帳號登入驗證（重整保留、登入後自動接續原操作）
     // =========================================================
     function restoreSessionUser() {
       try {
@@ -1180,8 +1308,10 @@ NOTIFY pgrst, 'reload schema';`;
         return;
       }
 
-      const { data: latestAccounts } = await supabase.from('accounts').select('*');
-      if (latestAccounts) accountsList = latestAccounts;
+      try {
+        const { data: latestAccounts } = await supabase.from('accounts').select('*');
+        if (latestAccounts) accountsList = latestAccounts;
+      } catch (_) {}
 
       const matched = accountsList.find(a => a.username === u && a.password === p);
       if (matched) {
@@ -1260,7 +1390,19 @@ NOTIFY pgrst, 'reload schema';`;
         showToast('已成功寫入 Supabase 資料庫！');
       } catch (err) {
         console.warn('寫入資料庫失敗:', err);
-        showToast(`寫入失敗：${err.message || '請確認已完成建表 SQL 設定'}`, true);
+        const msg = String(err?.message || '');
+        const isRlsErr =
+          err?.code === '42501' ||
+          msg.toLowerCase().includes('row-level security') ||
+          msg.toLowerCase().includes('permission denied');
+
+        if (isRlsErr) {
+          closeConfirmModal();
+          showToast('資料庫被 RLS 權限政策阻擋，請先執行修復 SQL 解鎖！', true);
+          openSqlSetupModal('rls');
+        } else {
+          showToast(`寫入失敗：${msg || '請確認已完成建表 SQL 設定'}`, true);
+        }
       } finally {
         isWritingDb = false;
         btn.disabled = false;
@@ -1270,13 +1412,18 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     async function writeAuditLog(action, detail) {
-      const actor = currentUser ? `${currentUser.display_name} (${currentUser.username})` : '系統主控';
-      const branch = currentUser ? currentUser.branch : '總部行政';
-      await supabase.from('audit_logs').insert([{ actor, branch, action, detail }]);
+      try {
+        const actor = currentUser ? `${currentUser.display_name} (${currentUser.username})` : '系統主控';
+        const branch = currentUser ? currentUser.branch : '總部行政';
+        const { error } = await supabase.from('audit_logs').insert([{ actor, branch, action, detail }]);
+        if (error) console.warn('稽核日誌寫入略過:', error.message);
+      } catch (e) {
+        console.warn('稽核日誌寫入略過:', e);
+      }
     }
 
     // =========================================================
-    // 7. 週曆與視圖切換
+    // 8. 週曆與視圖切換
     // =========================================================
     window.switchView = (viewName) => {
       currentView = viewName;
@@ -1389,7 +1536,7 @@ NOTIFY pgrst, 'reload schema';`;
     }
 
     // =========================================================
-    // 8. 視圖 1：學生預約課表渲染與報名
+    // 9. 視圖 1：學生預約課表渲染與報名
     // =========================================================
     function populateTeacherFilterOptions() {
       const opts = ['<option value="ALL">全部外師 (All Teachers)</option>']
@@ -1507,7 +1654,7 @@ NOTIFY pgrst, 'reload schema';`;
               </div>
             </div>
 
-            <button onclick="openBookingModal('${escapeHtml(slot.slot_key)}')" ${remain === 0 ? 'disabled' : ''}
+            <button onclick="openBookingModal('${escapeJsAttr(slot.slot_key)}')" ${remain === 0 ? 'disabled' : ''}
               class="w-full py-2.5 rounded-xl text-xs sm:text-sm font-black transition ${
                 remain > 0
                   ? 'bg-sky-600 hover:bg-sky-700 text-white shadow-sm active:scale-[0.99]'
@@ -1568,6 +1715,7 @@ NOTIFY pgrst, 'reload schema';`;
       }
 
       const slot = slotsMap[activeBookingSlotKey];
+      if (!slot) return;
       const t = teachers.find(x => x.id === slot.teacher_id);
       const slotKeyCopy = activeBookingSlotKey;
 
@@ -1582,16 +1730,24 @@ NOTIFY pgrst, 'reload schema';`;
       ].join('\n');
 
       openConfirmModal(summary, async () => {
-        const [{ data: liveSlot, error: slotErr }, { data: latestSlotBookings, error: checkErr }] = await Promise.all([
-          supabase.from('slots').select('is_open').eq('slot_key', slotKeyCopy).maybeSingle(),
-          supabase.from('bookings').select('*').eq('slot_key', slotKeyCopy)
-        ]);
+        // 寫入前即時複查該時段是否仍為開放狀態
+        const { data: liveSlot, error: slotErr } = await supabase
+          .from('slots')
+          .select('is_open')
+          .eq('slot_key', slotKeyCopy)
+          .maybeSingle();
         if (slotErr) throw slotErr;
+        if (!liveSlot || !liveSlot.is_open) {
+          throw new Error('該時段剛剛已被排班管理員關閉，無法預約');
+        }
+
+        // 即時核對最新報名數與防重複
+        const { data: latestSlotBookings, error: checkErr } = await supabase
+          .from('bookings')
+          .select('*')
+          .eq('slot_key', slotKeyCopy);
         if (checkErr) throw checkErr;
 
-        if (!liveSlot || !liveSlot.is_open) {
-          throw new Error('該時段剛剛已被排班管理員關閉');
-        }
         if ((latestSlotBookings || []).length >= 3) {
           throw new Error('該時段剛剛已被其他分校報滿（3/3）');
         }
@@ -1618,7 +1774,7 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     // =========================================================
-    // 9. 視圖 2：報名查詢與退選
+    // 10. 視圖 2：報名查詢與退選
     // =========================================================
     window.renderLookupTable = () => {
       const branchSel = document.getElementById('lookup-branch-filter');
@@ -1666,7 +1822,7 @@ NOTIFY pgrst, 'reload schema';`;
             <td class="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">${escapeHtml(b.zh_name)} ${b.en_name ? `(${escapeHtml(b.en_name)})` : ''}</td>
             <td class="py-2.5 px-3 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(b.booked_by || '-')}</td>
             <td class="py-2.5 px-3 text-right whitespace-nowrap">
-              <button onclick="prepareDropBooking('${escapeHtml(b.id)}')"
+              <button onclick="prepareDropBooking('${escapeJsAttr(b.id)}')"
                 class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">
                 退選取消
               </button>
@@ -1698,7 +1854,7 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     // =========================================================
-    // 10. 視圖 3：外師與排班管理
+    // 11. 視圖 3：外師與排班管理
     // =========================================================
     function renderAdminTeachersAndMatrix() {
       const listEl = document.getElementById('admin-teachers-list');
@@ -1715,7 +1871,7 @@ NOTIFY pgrst, 'reload schema';`;
                 <div class="text-xs text-slate-500 truncate">${escapeHtml(t.country || '專任口說外師')}</div>
               </div>
             </div>
-            <button onclick="openTeacherModal('${escapeHtml(t.id)}')"
+            <button onclick="openTeacherModal('${escapeJsAttr(t.id)}')"
               class="flex-shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-slate-300 text-xs font-bold">
               <i class="fa-solid fa-pen-to-square mr-1"></i>編輯 / 換照
             </button>
@@ -1752,7 +1908,7 @@ NOTIFY pgrst, 'reload schema';`;
 
           html += `
             <td class="py-1.5 px-2 text-center whitespace-nowrap">
-              <button onclick="prepareToggleSlot('${escapeHtml(t.id)}', '${escapeHtml(timeRange)}')"
+              <button onclick="prepareToggleSlot('${escapeJsAttr(t.id)}', '${escapeJsAttr(timeRange)}')"
                 class="w-full py-1.5 px-2 rounded-lg font-bold transition border ${
                   isOpen
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
@@ -1793,13 +1949,13 @@ NOTIFY pgrst, 'reload schema';`;
 
       openConfirmModal(summary, async () => {
         if (!nextOpen) {
-          const { count: liveCount, error: cntErr } = await supabase
+          const { count, error: cErr } = await supabase
             .from('bookings')
             .select('id', { count: 'exact', head: true })
             .eq('slot_key', sk);
-          if (cntErr) throw cntErr;
-          if ((liveCount || 0) > 0) {
-            throw new Error(`此時段剛剛已有 ${liveCount} 位學生報名，無法直接關閉`);
+          if (cErr) throw cErr;
+          if ((count || 0) > 0) {
+            throw new Error(`此時段剛剛已有 ${count} 位學生報名，已自動阻擋關閉`);
           }
         }
 
@@ -1822,7 +1978,10 @@ NOTIFY pgrst, 'reload schema';`;
       if (!requireLogin(() => window.promptBatchDay(openAll))) return;
       const teacherId = document.getElementById('batch-teacher-select').value;
       const t = teachers.find(x => x.id === teacherId);
-      if (!t) return;
+      if (!t) {
+        showToast('請先新增並選擇一位外籍老師', true);
+        return;
+      }
 
       const summary = [
         `【當日批次排班設定】`,
@@ -1833,17 +1992,20 @@ NOTIFY pgrst, 'reload schema';`;
       ].join('\n');
 
       openConfirmModal(summary, async () => {
-        const { data: liveDayBookings } = await supabase
-          .from('bookings')
-          .select('slot_key')
-          .eq('teacher_id', teacherId)
-          .eq('lesson_date', selectedDateStr);
-        const protectedSlots = new Set((liveDayBookings || []).map(b => b.slot_key));
+        let liveBookedKeys = new Set();
+        if (!openAll) {
+          const { data: liveBookings } = await supabase
+            .from('bookings')
+            .select('slot_key')
+            .eq('teacher_id', teacherId)
+            .eq('lesson_date', selectedDateStr);
+          liveBookedKeys = new Set((liveBookings || []).map(b => b.slot_key));
+        }
 
         const rows = [];
         TIME_SLOTS.forEach(timeRange => {
           const sk = makeSlotKey(teacherId, selectedDateStr, timeRange);
-          if (!openAll && protectedSlots.has(sk)) return;
+          if (!openAll && liveBookedKeys.has(sk)) return;
           rows.push({
             slot_key: sk,
             teacher_id: teacherId,
@@ -1867,7 +2029,10 @@ NOTIFY pgrst, 'reload schema';`;
       if (!requireLogin(() => window.promptCopyDayToWeek())) return;
       const teacherId = document.getElementById('batch-teacher-select').value;
       const t = teachers.find(x => x.id === teacherId);
-      if (!t) return;
+      if (!t) {
+        showToast('請先新增並選擇一位外籍老師', true);
+        return;
+      }
 
       const sourceOpenTimes = TIME_SLOTS.filter(tr => {
         const sk = makeSlotKey(teacherId, selectedDateStr, tr);
@@ -1892,13 +2057,13 @@ NOTIFY pgrst, 'reload schema';`;
       ].join('\n');
 
       openConfirmModal(summary, async () => {
-        const { data: liveWeekBookings } = await supabase
+        const { data: liveBookings } = await supabase
           .from('bookings')
           .select('slot_key')
           .eq('teacher_id', teacherId)
           .gte('lesson_date', weekDates[0])
           .lte('lesson_date', weekDates[4]);
-        const protectedSlots = new Set((liveWeekBookings || []).map(b => b.slot_key));
+        const liveBookedKeys = new Set((liveBookings || []).map(b => b.slot_key));
 
         const rows = [];
         weekDates.forEach(dStr => {
@@ -1906,7 +2071,7 @@ NOTIFY pgrst, 'reload schema';`;
           TIME_SLOTS.forEach(tr => {
             const sk = makeSlotKey(teacherId, dStr, tr);
             const shouldOpen = sourceOpenTimes.includes(tr);
-            if (!shouldOpen && protectedSlots.has(sk)) return;
+            if (!shouldOpen && liveBookedKeys.has(sk)) return;
             rows.push({
               slot_key: sk,
               teacher_id: teacherId,
@@ -1955,6 +2120,7 @@ NOTIFY pgrst, 'reload schema';`;
       const m = document.getElementById('teacher-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
+      setTimeout(() => document.getElementById('teacher-name-input').focus(), 60);
     };
 
     window.closeTeacherModal = () => {
@@ -1966,6 +2132,24 @@ NOTIFY pgrst, 'reload schema';`;
     window.handleTeacherPhotoSelect = (event) => {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        showToast('請選擇圖片檔案（JPG / PNG / WebP）', true);
+        event.target.value = '';
+        return;
+      }
+
+      const saveBtn = document.getElementById('save-teacher-btn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '圖片處理中...';
+      }
+
+      const restoreBtn = () => {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '儲存外師資料';
+        }
+      };
 
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -1986,11 +2170,17 @@ NOTIFY pgrst, 'reload schema';`;
 
           document.getElementById('teacher-avatar-preview').src = pendingAvatarDataUrl;
           document.getElementById('teacher-photo-status').textContent = '新照片已準備就緒，按儲存後寫入資料庫！';
+          restoreBtn();
         };
         img.onerror = () => {
           showToast('圖片格式不支援，請改選 JPG 或 PNG 照片', true);
+          restoreBtn();
         };
         img.src = e.target.result;
+      };
+      reader.onerror = () => {
+        showToast('讀取圖片失敗，請重新選擇', true);
+        restoreBtn();
       };
       reader.readAsDataURL(file);
     };
@@ -2026,17 +2216,20 @@ NOTIFY pgrst, 'reload schema';`;
         if (dataUrlCopy) {
           let uploadedUrl = '';
           if (blobCopy) {
-            const filePath = `${targetId}_${Date.now()}.jpg`;
-            const { error: upErr } = await supabase.storage
-              .from('teacher-avatars')
-              .upload(filePath, blobCopy, { upsert: true, contentType: 'image/jpeg' });
-            if (!upErr) {
-              const { data: pubData } = supabase.storage.from('teacher-avatars').getPublicUrl(filePath);
-              if (pubData && pubData.publicUrl) {
-                uploadedUrl = pubData.publicUrl;
+            try {
+              const filePath = `${targetId}_${Date.now()}.jpg`;
+              const { error: upErr } = await supabase.storage
+                .from('teacher-avatars')
+                .upload(filePath, blobCopy, { upsert: true, contentType: 'image/jpeg' });
+              if (!upErr) {
+                const { data: pubData } = supabase.storage.from('teacher-avatars').getPublicUrl(filePath);
+                if (pubData && pubData.publicUrl) {
+                  uploadedUrl = pubData.publicUrl;
+                }
               }
-            }
+            } catch (_) {}
           }
+          // 若 Storage 未開啟，自動降級將壓縮 JPEG DataURL 存入資料表欄位，確保全分校 100% 顯示
           finalAvatarUrl = uploadedUrl || dataUrlCopy;
         }
 
@@ -2082,7 +2275,7 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     // =========================================================
-    // 11. 視圖 4：統計報表、CSV 匯出與本機下載記錄
+    // 12. 視圖 4：統計報表、CSV 匯出與本機下載記錄
     // =========================================================
     function renderStatsView() {
       const openSlotsCount = Object.values(slotsMap).filter(s => s.is_open).length;
@@ -2178,12 +2371,14 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     // =========================================================
-    // 12. 彈窗 5：主控後台（關閉時自動重新上鎖）
+    // 13. 彈窗 5：主控後台（帳號核發/改密、權限實測、JSON 備份還原）
     // =========================================================
     window.openMasterModal = () => {
       document.getElementById('master-pwd-input').value = '';
       document.getElementById('master-lock-box').classList.remove('hidden');
       document.getElementById('master-unlocked-box').classList.add('hidden');
+      const box = document.getElementById('db-selftest-result');
+      if (box) box.classList.add('hidden');
 
       const m = document.getElementById('master-modal');
       m.classList.remove('hidden');
@@ -2224,8 +2419,9 @@ NOTIFY pgrst, 'reload schema';`;
             <td class="py-2 px-3 whitespace-nowrap">${escapeHtml(a.display_name)}</td>
             <td class="py-2 px-3 font-mono font-bold text-sky-700 whitespace-nowrap">${escapeHtml(a.username)}</td>
             <td class="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(a.password)}</td>
-            <td class="py-2 px-3 text-right whitespace-nowrap">
-              <button onclick="prepareRevokeAccount('${escapeHtml(a.username)}')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 font-bold">撤銷</button>
+            <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+              <button onclick="fillEditAccount('${escapeJsAttr(a.username)}')" class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold">修改密碼</button>
+              <button onclick="prepareRevokeAccount('${escapeJsAttr(a.username)}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">撤銷</button>
             </td>
           </tr>
         `).join('');
@@ -2249,6 +2445,17 @@ NOTIFY pgrst, 'reload schema';`;
       }
     }
 
+    window.fillEditAccount = (username) => {
+      const acc = accountsList.find(a => a.username === username);
+      if (!acc) return;
+      document.getElementById('new-acc-branch').value = BRANCH_OPTIONS.includes(acc.branch) ? acc.branch : BRANCH_OPTIONS[0];
+      document.getElementById('new-acc-name').value = acc.display_name || '';
+      document.getElementById('new-acc-user').value = acc.username || '';
+      document.getElementById('new-acc-pass').value = acc.password || '';
+      document.getElementById('new-acc-pass').focus();
+      showToast(`已載入帳號 ${acc.username}，修改密碼後按「核發並寫入資料庫」即可更新`);
+    };
+
     window.prepareIssueAccount = () => {
       const branch = document.getElementById('new-acc-branch').value;
       const displayName = document.getElementById('new-acc-name').value.trim();
@@ -2259,9 +2466,14 @@ NOTIFY pgrst, 'reload schema';`;
         showToast('請完整填寫使用者姓名、帳號與密碼', true);
         return;
       }
+      if (username.toLowerCase() === 'admin') {
+        showToast('「admin」為系統主控保留帳號，請改用其他分校帳號名稱', true);
+        return;
+      }
 
+      const isUpdating = accountsList.some(a => a.username === username);
       const summary = [
-        `【核發分校編輯者帳號】`,
+        `【${isUpdating ? '更新分校帳號密碼' : '核發分校編輯者帳號'}】`,
         `所屬分校：${branch}`,
         `使用者姓名：${displayName}`,
         `登入帳號：${username}`,
@@ -2280,7 +2492,7 @@ NOTIFY pgrst, 'reload schema';`;
         document.getElementById('new-acc-name').value = '';
         document.getElementById('new-acc-user').value = '';
         document.getElementById('new-acc-pass').value = '';
-        await writeAuditLog('核發分校帳號', `${branch} | ${displayName} (${username})`);
+        await writeAuditLog(isUpdating ? '更新分校帳號密碼' : '核發分校帳號', `${branch} | ${displayName} (${username})`);
       });
     };
 
@@ -2398,6 +2610,21 @@ NOTIFY pgrst, 'reload schema';`;
               const { error } = await supabase.from('teachers').upsert(mappedT, { onConflict: 'id' });
               if (error) throw error;
             }
+            // 確保所有預約對應的時段皆存在，避免違反外鍵約束
+            const slotKeySet = new Set(impSlots.map(s => s.slot_key));
+            impBookings.forEach(b => {
+              if (b.slot_key && !slotKeySet.has(b.slot_key)) {
+                slotKeySet.add(b.slot_key);
+                impSlots.push({
+                  slot_key: b.slot_key,
+                  teacher_id: b.teacher_id,
+                  lesson_date: b.lesson_date,
+                  time_range: b.time_range,
+                  is_open: true,
+                  updated_by: 'JSON備份自動補齊'
+                });
+              }
+            });
             if (impSlots.length > 0) {
               const { error } = await supabase.from('slots').upsert(impSlots, { onConflict: 'slot_key' });
               if (error) throw error;
@@ -2428,7 +2655,7 @@ NOTIFY pgrst, 'reload schema';`;
     };
 
     // =========================================================
-    // 13. 畫面統一刷新與啟動入口
+    // 14. 畫面統一刷新與啟動入口
     // =========================================================
     function refreshAllViews() {
       renderAuthHeader();
@@ -2453,7 +2680,7 @@ NOTIFY pgrst, 'reload schema';`;
 
       // 2. 背景向 Supabase 資料庫拉取最新資料並更新本機快取
       await loadFromSupabase(false);
-      initSupabaseRealtimeAndPolling();
+      initCrossDeviceSync();
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -2461,14 +2688,19 @@ NOTIFY pgrst, 'reload schema';`;
         }
       });
 
+      // Esc 鍵逐層關閉最上層彈窗
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !isWritingDb) {
-          closeLoginModal();
-          closeBookingModal();
-          closeTeacherModal();
-          closeConfirmModal();
-          closeMasterModal();
-          closeSqlSetupModal();
+          const isOpen = (id) => {
+            const el = document.getElementById(id);
+            return el && !el.classList.contains('hidden');
+          };
+          if (isOpen('confirm-modal')) closeConfirmModal();
+          else if (isOpen('sql-setup-modal')) closeSqlSetupModal();
+          else if (isOpen('login-modal')) closeLoginModal();
+          else if (isOpen('booking-modal')) closeBookingModal();
+          else if (isOpen('teacher-modal')) closeTeacherModal();
+          else if (isOpen('master-modal')) closeMasterModal();
         }
       });
     });
